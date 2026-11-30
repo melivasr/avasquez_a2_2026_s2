@@ -36,7 +36,7 @@ module tb_dl;
     logic ld_we = 0; logic [1:0] ld_kind = 0, ld_lay = 0; logic [7:0] ld_row = 0; logic [9:0] ld_col = 0;
     logic [31:0] ld_data = 0;
     wire [25:0] px_addr; logic [7:0] px_data; wire [15:0] lb_addr; logic [7:0] lb_data;
-    wire [47:0] ep_e2; wire [15:0] ep_hits;
+    wire [51:0] ep_e2; wire [15:0] ep_hits;
     wire [31:0] cyc_ldx, cyc_fwd, cyc_del, cyc_bwd, cyc_upd;
 
     motor_dl #(.L(L), .FW(20), .LUT_FILE(LUTF)) dut (
@@ -268,7 +268,7 @@ module tb_dl;
                     nerr = nerr + eW1 + eW2 + eW3 + eB + eL;
                 end
             end
-            eE = ({16'b0, ep_e2} !== epx[2*ep]) || ({48'b0, ep_hits} !== epx[2*ep+1]);
+            eE = ({12'b0, ep_e2} !== epx[2*ep]) || ({48'b0, ep_hits} !== epx[2*ep+1]);
             $display("epoca %0d: e2=%0d (esperado %0d)  aciertos=%0d (esperado %0d)  %s", ep, ep_e2, epx[2*ep], ep_hits, epx[2*ep+1],
                      eE ? "DIFIERE" : "ok");
             nerr = nerr + eE;

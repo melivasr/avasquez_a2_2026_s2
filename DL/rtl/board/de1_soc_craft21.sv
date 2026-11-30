@@ -1,12 +1,18 @@
 // LEDR[0..3]: espera, ejecución, FINISHED y error. LEDR[6:4]: código. LEDR[7]: ocupado.
 module de1_soc_craft21 #(
+    parameter USE_SDRAM = 1,
     parameter RAM_ADDR_WIDTH = 10,
     parameter SW_CLK_HZ = 6_250_000,
     parameter SW_DEBOUNCE_MS = 20
 )(
     input logic CLOCK_50,
     input logic [1:0] SW,
-    output logic [9:0] LEDR
+    output logic [9:0] LEDR,
+    output wire DRAM_CLK, DRAM_CKE, DRAM_CS_N, DRAM_RAS_N, DRAM_CAS_N, DRAM_WE_N,
+    output wire [12:0] DRAM_ADDR,
+    output wire [1:0] DRAM_BA,
+    output wire DRAM_LDQM, DRAM_UDQM,
+    inout wire [15:0] DRAM_DQ
 );
     // Reloj de núcleo de 6.25 MHz. El CPU, Avalon y el acelerador
     // comparten el mismo reloj.
@@ -43,8 +49,32 @@ module de1_soc_craft21 #(
         .av_waitrequest(jtag_espera), .av_param_error(jtag_error), .av_ocupado(jtag_ocupado)
     );
 
+    wire mem_ready, mem_done, mem_initialized, mem_req, mem_write;
+    wire [24:0] mem_addr;
+    wire [15:0] mem_wdata, mem_rdata;
+    generate
+    if (USE_SDRAM) begin : memoria
+        sdram_controller sdram (
+            .clk(core_clk), .request(mem_req), .write(mem_write), .address(mem_addr),
+            .writedata(mem_wdata), .byte_enable(2'b11), .ready(mem_ready),
+            .initialized(mem_initialized), .done(mem_done), .readdata(mem_rdata),
+            .DRAM_CLK(DRAM_CLK), .DRAM_CKE(DRAM_CKE), .DRAM_CS_N(DRAM_CS_N),
+            .DRAM_RAS_N(DRAM_RAS_N), .DRAM_CAS_N(DRAM_CAS_N), .DRAM_WE_N(DRAM_WE_N),
+            .DRAM_ADDR(DRAM_ADDR), .DRAM_BA(DRAM_BA), .DRAM_LDQM(DRAM_LDQM),
+            .DRAM_UDQM(DRAM_UDQM), .DRAM_DQ(DRAM_DQ)
+        );
+    end else begin : sin_memoria
+        assign {mem_ready, mem_done, mem_initialized, mem_rdata} = '0;
+        assign {DRAM_CLK, DRAM_CKE, DRAM_ADDR, DRAM_BA} = '0;
+        assign {DRAM_CS_N, DRAM_RAS_N, DRAM_CAS_N, DRAM_WE_N, DRAM_LDQM, DRAM_UDQM} = '1;
+        assign DRAM_DQ = 'z;
+    end
+
+    endgenerate
+
     craft21_dl_top #(
-        .RAM_ADDR_WIDTH(RAM_ADDR_WIDTH), .L(32), .FW(20), .TRAIN_CONFIG(1), .INIT_LANES(1), .NIMG(2),
+        .RAM_ADDR_WIDTH(RAM_ADDR_WIDTH), .L(32), .FW(20), .TRAIN_CONFIG(1), .INIT_LANES(1),
+        .USE_SDRAM(USE_SDRAM), .NIMG(USE_SDRAM ? 60000 : 2),
         .IMG_FILE("m2_hist_img.hex"), .LBL_FILE("m2_hist_lbl.hex"), .LUT_FILE("m2_hist_lut.hex")
     ) system_dut (
         .clk(core_clk), .reset(reset), .iniciar(iniciar),
@@ -53,7 +83,10 @@ module de1_soc_craft21 #(
         .motor_ocupado(motor_ocupado), .jtag_pendiente(jtag_pendiente),
         .jtag_address(jtag_addr), .jtag_read(jtag_lee), .jtag_write(jtag_escribe),
         .jtag_writedata(jtag_wdata), .jtag_readdata(jtag_rdata), .jtag_waitrequest(jtag_espera),
-        .jtag_param_error(jtag_error), .jtag_ocupado(jtag_ocupado)
+        .jtag_param_error(jtag_error), .jtag_ocupado(jtag_ocupado),
+        .mem_ready(mem_ready), .mem_done(mem_done), .mem_initialized(mem_initialized),
+        .mem_rdata(mem_rdata), .mem_req(mem_req), .mem_write(mem_write),
+        .mem_addr(mem_addr), .mem_wdata(mem_wdata)
     );
 
     wire error = error_code != 0;

@@ -35,6 +35,7 @@
 // SIMULACION: nada de esto esta sintetizado [VERIFICAR].
 // ============================================================
 module dl_avalon #(
+    parameter VARIABLE_DATASET = 0,
     parameter L        = 32,
     parameter INIT_LANES = 0,       // Precarga W, b y LFSR desde archivos por lane.
     parameter FW       = 20,
@@ -55,6 +56,8 @@ module dl_avalon #(
     output wire motor_ocupado,
 
     // ---- dataset (hacia el adaptador de ROM M10K / SDRAM) ----
+    input logic dataset_dato_valido,
+    output wire px_req, lb_req,
     output logic [25:0] px_addr,
     input  logic [7:0]  px_data,
     output logic [15:0] lb_addr,
@@ -77,18 +80,19 @@ module dl_avalon #(
     logic [9:0]  ld_col_q;
     logic [31:0] ld_data_q;
     wire         m_busy, m_done;
-    wire  [47:0] ep_e2;
+    wire  [51:0] ep_e2;
     wire  [15:0] ep_hits;
     wire  [31:0] cyc_ldx, cyc_fwd, cyc_del, cyc_bwd, cyc_upd;
     logic [21:0] rd_addr, ld_addr;
     wire  [31:0] hr_data;
 
-    motor_dl #(.L(L), .INIT_LANES(INIT_LANES), .FW(FW), .LUT_FILE(LUT_FILE)) u_motor (
+    motor_dl #(.VARIABLE_DATASET(VARIABLE_DATASET), .L(L), .INIT_LANES(INIT_LANES), .FW(FW), .LUT_FILE(LUT_FILE)) u_motor (
         .clk(clk), .rst(rst),
         .cmd_valid(cmd_valid_r), .cmd_op(cmd_op_r), .cmd_lay(cmd_lay_r), .cmd_arg(cmd_arg_r),
         .busy(m_busy), .done(m_done),
         .ld_we(ld_we_q), .ld_kind(ld_kind_q), .ld_lay(ld_lay_q), .ld_row(ld_row_q),
         .ld_col(ld_col_q), .ld_data(ld_data_q),
+        .dataset_dato_valido(dataset_dato_valido), .px_req(px_req), .lb_req(lb_req),
         .px_addr(px_addr), .px_data(px_data), .lb_addr(lb_addr), .lb_data(lb_data),
         .ep_e2(ep_e2), .ep_hits(ep_hits),
         .cyc_ldx(cyc_ldx), .cyc_fwd(cyc_fwd), .cyc_del(cyc_del), .cyc_bwd(cyc_bwd), .cyc_upd(cyc_upd),
@@ -236,7 +240,7 @@ module dl_avalon #(
                 A_CYC_BWD:  avs_readdata <= cyc_bwd;
                 A_CYC_UPD:  avs_readdata <= cyc_upd;
                 A_E2LO:     avs_readdata <= ep_e2[31:0];
-                A_E2HI:     avs_readdata <= {16'b0, ep_e2[47:32]};
+                A_E2HI:     avs_readdata <= {12'b0, ep_e2[51:32]};
                 A_HITS:     avs_readdata <= {16'b0, ep_hits};
                 A_CFG:      avs_readdata <= {8'b0, FW[7:0], L[15:0]};
                 A_LDADDR:   avs_readdata <= {10'b0, ld_addr};

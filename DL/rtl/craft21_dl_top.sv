@@ -1,5 +1,6 @@
 // Craft21 y el acelerador comparten el reloj y el reset activo en alto.
 module craft21_dl_top #(
+    parameter USE_SDRAM = 0,
     parameter L = 32,
     parameter TRAIN_CONFIG = 0,
     parameter RAM_ADDR_WIDTH = 16,
@@ -21,7 +22,12 @@ module craft21_dl_top #(
     output wire [31:0] jtag_readdata,
     output wire jtag_waitrequest, jtag_param_error, jtag_ocupado,
     output logic iniciado, terminado,
-    output logic [2:0] error_code
+    output logic [2:0] error_code,
+    input wire mem_ready, mem_done, mem_initialized,
+    input wire [15:0] mem_rdata,
+    output wire mem_req, mem_write,
+    output wire [24:0] mem_addr,
+    output wire [15:0] mem_wdata
 );
     logic [4:0] address;
     logic read, write, waitrequest;
@@ -30,7 +36,12 @@ module craft21_dl_top #(
     logic [15:0] n_epochs, n_images;
     logic [31:0] ciclos_cpu, transacciones, ciclos_espera;
     wire terminal = terminado || error_code != 0;
-    wire config_valida = n_epochs != 0 && n_images != 0;
+    wire dataset_valido;
+    wire [15:0] dataset_imagenes;
+    // Limita los ciclos totales de 32 bits manteniendo 60 000 imágenes por época.
+    wire [31:0] muestras = 32'(n_epochs) * 32'(n_images);
+    wire config_valida = n_epochs != 0 && n_images != 0 &&
+        (!USE_SDRAM || (dataset_valido && n_images <= dataset_imagenes && muestras <= 200000));
     wire elegir_jtag = TRAIN_CONFIG && (!iniciado || terminal);
     wire reset_cpu = reset || (TRAIN_CONFIG && !iniciado);
 
@@ -59,17 +70,22 @@ module craft21_dl_top #(
                           (indice == 5'h14 || indice == 5'h15);
     wire fin_escritura = !elegir_jtag && iniciado && !terminal &&
                          indice == 5'h18 && bus_wdata >= 1 && bus_wdata <= 4;
-    wire lectura_valida = acelerador || sistema || historial;
+    wire sdram_sel = USE_SDRAM && elegir_jtag && bus_addr[21:5] == 17'h804 &&
+                      bus_addr[1:0] == 0 && bus_addr[4:2] <= 4;
+    wire sdram_espera, sdram_error;
+    wire [31:0] sdram_rdata;
+    wire lectura_valida = acelerador || sistema || historial || sdram_sel;
     wire escritura_valida = (acelerador && dl_escritura) ||
-                            (sistema && (cfg_escritura || fin_escritura));
-    wire espera_esclavo = acelerador && (bus_read || (bus_write && dl_escritura)) && dl_espera;
+                            (sistema && (cfg_escritura || fin_escritura)) || (sdram_sel && !iniciado);
+    wire espera_esclavo = acelerador && (bus_read || (bus_write && dl_escritura)) && dl_espera || (sdram_sel && sdram_espera);
     wire historial_leer = bus_read && historial;
     wire aceptado = !reset_cpu && !elegir_jtag && (read || write) && !waitrequest;
 
     logic [1:0] destino_lectura;
     logic [31:0] cfg_rdata;
     assign readdata = destino_lectura == 2'd1 ? cfg_rdata :
-                      destino_lectura == 2'd2 ? historial_data : dl_rdata;
+                      destino_lectura == 2'd2 ? historial_data :
+                      destino_lectura == 2'd3 ? sdram_rdata : dl_rdata;
     assign waitrequest = elegir_jtag || espera_esclavo;
     assign jtag_waitrequest = elegir_jtag && espera_esclavo;
     assign jtag_readdata = readdata;
@@ -79,7 +95,7 @@ module craft21_dl_top #(
          (bus_write && sistema && cfg_escritura &&
           ((indice == 5'h14 && bus_wdata > MAX_EPOCHS) ||
            (indice == 5'h15 && bus_wdata > NIMG))) ||
-         (acelerador && dl_param_error));
+         (acelerador && dl_param_error) || (sdram_sel && sdram_error));
     assign command_accepted = aceptado && write && address == 5'd1;
 
     always_ff @(posedge clk) begin
@@ -114,7 +130,7 @@ module craft21_dl_top #(
                 end
             end
             if (bus_read && !espera_esclavo) begin
-                destino_lectura <= sistema ? 2'd1 : historial ? 2'd2 : 2'd0;
+                destino_lectura <= sistema ? 2'd1 : historial ? 2'd2 : sdram_sel ? 2'd3 : 2'd0;
                 if (sistema) begin
                     case (indice)
                         5'h14: cfg_rdata <= {16'd0, n_epochs};
@@ -140,7 +156,33 @@ module craft21_dl_top #(
         .historial_leer(historial_leer), .historial_addr(historial_addr), .historial_data(historial_data)
     );
 
+    wire px_req, lb_req, dataset_dato_valido;
+    wire [25:0] px_addr;
+    wire [15:0] lb_addr;
+    wire [7:0] px_data, lb_data;
+    generate
+    if (USE_SDRAM) begin : memoria_dataset
+        sdram_dataset_interface dataset (
+            .clk(clk), .reset(reset), .registro(bus_addr[4:2]),
+            .leer(sdram_sel && bus_read), .escribir(sdram_sel && bus_write && !iniciado),
+            .wdata(bus_wdata), .rdata(sdram_rdata), .espera(sdram_espera), .error(sdram_error),
+            .dataset_valido(dataset_valido), .imagenes(dataset_imagenes),
+            .px_req(px_req), .lb_req(lb_req), .px_addr(px_addr), .lb_addr(lb_addr),
+            .px_data(px_data), .lb_data(lb_data), .dataset_dato_valido(dataset_dato_valido),
+            .mem_ready(mem_ready), .mem_done(mem_done), .mem_initialized(mem_initialized),
+            .mem_rdata(mem_rdata), .mem_req(mem_req), .mem_write(mem_write),
+            .mem_addr(mem_addr), .mem_wdata(mem_wdata)
+        );
+    end else begin : dataset_rom
+        assign {sdram_espera, sdram_error, sdram_rdata} = '0;
+        assign {dataset_valido, dataset_imagenes, px_data, lb_data, dataset_dato_valido} = '0;
+        assign {mem_req, mem_write, mem_addr, mem_wdata} = '0;
+    end
+
+    endgenerate
+
     dl_periph #(
+        .USE_SDRAM(USE_SDRAM),
         .L(L), .INIT_LANES(INIT_LANES), .FW(FW), .LUT_FILE(LUT_FILE), .NIMG(NIMG),
         .IMG_FILE(IMG_FILE), .LBL_FILE(LBL_FILE)
     ) accelerator (
@@ -149,6 +191,8 @@ module craft21_dl_top #(
         .avs_read(bus_read && acelerador), .avs_write(bus_write && acelerador && dl_escritura),
         .avs_writedata(bus_wdata), .avs_readdata(dl_rdata),
         .avs_waitrequest(dl_espera), .avs_param_error(dl_param_error), .ciclos_fases(ciclos_fases),
-        .motor_ocupado(motor_ocupado)
+        .motor_ocupado(motor_ocupado),
+        .px_req(px_req), .lb_req(lb_req), .px_addr(px_addr), .lb_addr(lb_addr),
+        .ext_px_data(px_data), .ext_lb_data(lb_data), .dataset_dato_valido(dataset_dato_valido)
     );
 endmodule

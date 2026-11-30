@@ -15,7 +15,6 @@ module tb_craft21_train;
         .LUT_FILE({PRE, "_lut.hex"})
     ) dut (
         .clk(clk), .reset(reset),
-        .command_accepted(), .local_store(), .local_addr(), .local_wdata(),
         .ciclos_fases(ciclos_fases)
     );
 

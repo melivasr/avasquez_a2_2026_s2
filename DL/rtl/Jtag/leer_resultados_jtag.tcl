@@ -113,7 +113,7 @@ proc exportar_historial {ruta instancia limite resultado perfil estado} {
 }
 
 # El mismo IR consulta el estado y lee todos los destinos.
-proc leer_por_jtag {cable dispositivo instancia limite csv checksum binario} {
+proc leer_por_jtag {cable dispositivo instancia limite csv checksum binario lfsr} {
     unset -nocomplain ::jtag_etiqueta ::jtag_reversa
     open_device -hardware_name $cable -device_name $dispositivo
     try {
@@ -140,6 +140,9 @@ proc leer_por_jtag {cable dispositivo instancia limite csv checksum binario} {
                 }
                 if {[leer_registro $instancia 0x18 $limite] != $estado} {
                     error "Cambió la corrida durante la lectura"
+                }
+                if {$lfsr ne "" && [dict get $resultado terminado]} {
+                    exportar_lfsr $lfsr $instancia $limite $estado
                 }
                 return [agregar_checksum $resultado $instancia $limite $checksum $binario $estado]
             }
@@ -263,13 +266,112 @@ proc restaurar_parametros {instancia prefijo limite} {
     }
 }
 
-proc configurar_experimento {cable dispositivo instancia limite epocas imagenes restaurar} {
+proc comprobar_sdram {instancia limite} {
+    if {([leer_registro $instancia 0x20 $limite] & 1) == 0} {
+        error "SDRAM en inicialización. Libere SW0 y vuelva a consultar."
+    }
+}
+
+# Prueba de direcciones representativas en el modo sin dataset declarado.
+proc probar_sdram {instancia limite} {
+    comprobar_sdram $instancia $limite
+    if {[leer_registro $instancia 0x21 $limite] != 0} {
+        error "Pruebe la SDRAM después de SW0, antes de cargar el dataset"
+    }
+    set inicio [clock microseconds]
+    set patrones {0x0 0x0000ffff 0x7fc 0xffff0000 0x800 0xaaaa5555
+                  0x1000000 0x55aa33cc 0x2000000 0x0891cb32 0x3fffffc 0x3210abcd}
+    foreach {dir valor} $patrones {
+        escribir_registro $instancia 0x22 $dir $limite
+        escribir_registro $instancia 0x23 $valor $limite
+    }
+    # Mantiene la memoria sin solicitudes del host durante más de 64 ms.
+    after 200
+    foreach {dir valor} $patrones {
+        escribir_registro $instancia 0x22 $dir $limite
+        if {[leer_registro $instancia 0x23 $limite] != $valor} {
+            error [format "Patrón SDRAM incorrecto en 0x%08x" $dir]
+        }
+    }
+    puts [format "PASS SDRAM. Patrones, direccionamiento y retención: %.3f s" \
+        [expr {([clock microseconds]-$inicio)/1e6}]]
+}
+
+# MNIST IDX: primer bloque de imágenes seguido por el bloque de etiquetas.
+proc transferir_idx {instancia limite ruta cabecera cantidad leer} {
+    set archivo [open $ruta rb]
+    try {
+        seek $archivo $cabecera
+        set offset 0
+        while {$offset < $cantidad} {
+            set bloque [expr {min(16384,$cantidad-$offset)}]
+            set bytes [read $archivo $bloque]
+            if {[string length $bytes] != $bloque} {error "IDX truncado: $ruta"}
+            incr offset [string length $bytes]
+            # El único fragmento no múltiplo de cuatro está al final de las etiquetas.
+            append bytes [string repeat \x00 [expr {(-[string length $bytes]) & 3}]]
+            binary scan $bytes iu* palabras
+            foreach palabra $palabras {
+                if {$leer} {
+                    if {[leer_registro $instancia 0x23 $limite] != $palabra} {
+                        error "SDRAM distinta de $ruta. El dataset sigue inválido."
+                    }
+                } else {
+                    escribir_registro $instancia 0x23 $palabra $limite
+                }
+            }
+        }
+    } finally {
+        close $archivo
+    }
+}
+
+proc cargar_dataset_sdram {instancia limite directorio cantidad} {
+    comprobar_sdram $instancia $limite
+    set pixeles [file join $directorio train-images-idx3-ubyte]
+    set etiquetas [file join $directorio train-labels-idx1-ubyte]
+    foreach archivo [list $pixeles $etiquetas] largo {16 8} {
+        set f [open $archivo rb]
+        try {set encabezado [read $f $largo]} finally {close $f}
+        if {[binary scan $encabezado I* campos] != 1} {error "Cabecera IDX incompleta: $archivo"}
+        lassign $campos magic muestras filas cols
+        if {$muestras eq "" || $cantidad > $muestras ||
+            ($largo == 16 && ($magic != 2051 || $filas ne "28" || $cols ne "28")) ||
+            ($largo == 8 && $magic != 2049)} {error "Formato IDX inválido: $archivo"}
+        if {[file size $archivo] < $largo + $cantidad * ($largo == 16 ? 784 : 1)} {
+            error "IDX truncado: $archivo"
+        }
+    }
+    set f [open $etiquetas rb]
+    try {
+        seek $f 8
+        binary scan [read $f $cantidad] cu* clases
+    } finally {close $f}
+    foreach clase $clases {
+        if {$clase > 9} {error "Etiqueta MNIST fuera de rango: $clase"}
+    }
+    escribir_registro $instancia 0x21 $cantidad $limite
+    set total [expr {785*$cantidad}]
+    foreach operacion {carga verificación} leer {0 1} {
+        escribir_registro $instancia 0x22 0 $limite
+        set inicio [clock microseconds]
+        transferir_idx $instancia $limite $pixeles 16 [expr {784*$cantidad}] $leer
+        transferir_idx $instancia $limite $etiquetas 8 $cantidad $leer
+        set segundos [expr {max(1,[clock microseconds]-$inicio)/1e6}]
+        puts [format "SDRAM %s: %d bytes, %.3f s, %.1f bytes/s" \
+            $operacion $total $segundos [expr {$total/$segundos}]]
+    }
+    escribir_registro $instancia 0x24 1 $limite
+    if {([leer_registro $instancia 0x20 $limite] & 3) != 3} {error "SDRAM no confirmó el dataset"}
+}
+
+proc configurar_experimento {cable dispositivo instancia limite epocas imagenes restaurar dataset cantidad prueba} {
     unset -nocomplain ::jtag_etiqueta ::jtag_reversa
     open_device -hardware_name $cable -device_name $dispositivo
     try {
         device_lock -timeout $limite
         try {
-            set consulta [expr {$epocas eq "" && $imagenes eq "" && $restaurar eq ""}]
+            set consulta [expr {$epocas eq "" && $imagenes eq "" && $restaurar eq "" && !$prueba && $dataset eq ""}]
             device_virtual_ir_shift -instance_index $instancia -ir_value 3 -no_captured_ir_value
             try {
                 set id [leer_registro $instancia 0 $limite]
@@ -283,11 +385,21 @@ proc configurar_experimento {cable dispositivo instancia limite epocas imagenes 
             if {$id != 0x444c0100 || $capacidad == 0} {error "Diseño dinámico inaccesible. Libere SW0 con SW1 en 0."}
             set max_epocas [expr {$capacidad >> 16}]
             set max_imagenes [expr {$capacidad & 65535}]
+            if {$prueba} {
+                probar_sdram $instancia $limite
+                return
+            }
             set actuales [leer_registro $instancia 20 $limite]
             set imagenes_actuales [leer_registro $instancia 21 $limite]
             puts [format "ID=%08x CFG=%08x | máximo épocas=%d imágenes=%d | configuración=%d x %d" \
                 $id $cfg $max_epocas $max_imagenes $actuales $imagenes_actuales]
             if {$consulta} {
+                if {$max_imagenes > 2} {
+                    set sdram [leer_registro $instancia 0x20 $limite]
+                    set muestras [leer_registro $instancia 0x21 $limite]
+                    puts [format "SDRAM: lista=%d dataset válido=%d imágenes cargadas=%d" \
+                        [expr {$sdram & 1}] [expr {($sdram >> 1) & 1}] $muestras]
+                }
                 set estado [leer_registro $instancia 0x18 $limite]
                 if {$estado & 1} {mostrar_resultado [leer_resultado $instancia $limite $estado]} else {puts "Estado: ESPERA"}
                 return
@@ -297,6 +409,20 @@ proc configurar_experimento {cable dispositivo instancia limite epocas imagenes 
                 error "Indique --epochs 1..$max_epocas y --images 1..$max_imagenes"
             }
             escribir_registro $instancia 0x14 0 $limite
+            if {$max_imagenes > 2} {
+                if {$epocas*$imagenes > 200000} {error "Límite de 200000 muestras totales por corrida"}
+                if {$dataset ne ""} {
+                    if {$cantidad eq ""} {set cantidad $imagenes}
+                    if {![string is integer -strict $cantidad] || $cantidad < $imagenes || $cantidad > $max_imagenes} {
+                        error "Cantidad del dataset fuera de rango"
+                    }
+                    cargar_dataset_sdram $instancia $limite $dataset $cantidad
+                }
+                if {([leer_registro $instancia 0x20 $limite] & 3) != 3 ||
+                    $imagenes > [leer_registro $instancia 0x21 $limite]} {
+                    error "Cargue y verifique el dataset con --dataset-dir antes de iniciar"
+                }
+            } elseif {$dataset ne ""} {error "La revisión FPGA no tiene dataset SDRAM"}
             if {$restaurar ne ""} {
                 set inicio [clock microseconds]
                 restaurar_parametros $instancia $restaurar $limite
@@ -318,6 +444,22 @@ proc configurar_experimento {cable dispositivo instancia limite epocas imagenes 
     } finally {
         catch {close_device}
     }
+}
+
+proc exportar_lfsr {ruta instancia limite estado} {
+    set datos ""
+    foreach capa {1 2 3} filas {128 64 10} {
+        escribir_registro $instancia 0x12 [expr {(2 << 20) | ($capa << 18)}] $limite
+        for {set fila 0} {$fila < $filas} {incr fila} {
+            append datos [binary format i [leer_registro $instancia 0x13 $limite]]
+        }
+    }
+    if {[leer_registro $instancia 0x18 $limite] != $estado} {
+        error "Cambió la corrida mientras se leían las semillas"
+    }
+    set archivo [open $ruta wb]
+    try {puts -nonewline $archivo $datos} finally {close $archivo}
+    puts "Estados LFSR exportados: 202 palabras"
 }
 
 proc agregar_checksum {resultado instancia limite habilitado binario estado} {
@@ -382,7 +524,7 @@ proc probar_orden_bits {} {
 proc ejecutar_lector {args} {
     if {$args eq "--self-test"} {probar_orden_bits; return}
     set opciones [dict create --csv "" --cable "" --dispositivo "" --instancia 0 --timeout-ms 5000 \
-                              --checksum 0 --epochs "" --images "" --restore "" --info 0 --expected "" --params-bin ""]
+                              --checksum 0 --epochs "" --images "" --restore "" --info 0 --expected "" --params-bin "" --lfsr-bin "" --dataset-dir "" --dataset-count "" --sdram-test 0]
     if {[llength $args] % 2} {error "Use pares opción valor: [dict keys $opciones]"}
     foreach {opcion valor} $args {
         if {![dict exists $opciones $opcion]} {error "Opción desconocida: $opcion"}
@@ -402,9 +544,15 @@ proc ejecutar_lector {args} {
     set epocas [dict get $opciones --epochs]
     set imagenes [dict get $opciones --images]
     set restaurar [dict get $opciones --restore]
-    if {[dict get $opciones --info] || $epocas ne "" || $imagenes ne "" || $restaurar ne ""} {
+    set dataset [dict get $opciones --dataset-dir]
+    set cantidad [dict get $opciones --dataset-count]
+    set prueba [dict get $opciones --sdram-test]
+    if {$prueba ni {0 1} || ($cantidad ne "" && $dataset eq "")} {
+        error "Opciones SDRAM inválidas"
+    }
+    if {[dict get $opciones --info] || $epocas ne "" || $imagenes ne "" || $restaurar ne "" || $dataset ne "" || $prueba} {
         set comienzo [clock milliseconds]
-        configurar_experimento $cable $dispositivo $instancia $limite $epocas $imagenes $restaurar
+        configurar_experimento $cable $dispositivo $instancia $limite $epocas $imagenes $restaurar $dataset $cantidad $prueba
         if {$epocas ne ""} {puts "Configuración y carga JTAG: [expr {([clock milliseconds]-$comienzo)/1000.0}] s"}
         return
     }
@@ -418,7 +566,7 @@ proc ejecutar_lector {args} {
         if {![regexp {^[0-9a-f]{16}$} $esperado]} {error "Checksum de referencia inválido"}
     }
     set comienzo [clock milliseconds]
-    set resultado [leer_por_jtag $cable $dispositivo $instancia $limite [dict get $opciones --csv] $checksum [dict get $opciones --params-bin]]
+    set resultado [leer_por_jtag $cable $dispositivo $instancia $limite [dict get $opciones --csv] $checksum [dict get $opciones --params-bin] [dict get $opciones --lfsr-bin]]
     mostrar_resultado $resultado
     puts "Espera y recuperación en el host: [expr {([clock milliseconds]-$comienzo)/1000.0}] s"
     if {[dict exists $resultado checksum]} {

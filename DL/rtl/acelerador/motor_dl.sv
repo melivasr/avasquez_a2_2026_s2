@@ -38,6 +38,7 @@
 // SystemVerilog (Icarus -g2012 y Quartus). Nada de esto esta sintetizado [VERIFICAR].
 // ============================================================
 module motor_dl #(
+    parameter VARIABLE_DATASET = 0,
     parameter L        = 32,            // numero de lanes
     parameter INIT_LANES = 0,       // Precarga W, b y LFSR desde archivos por lane.
     parameter FW       = 20,            // bits fraccionarios de W y b
@@ -78,13 +79,15 @@ module motor_dl #(
     input  logic [31:0]         ld_data,
 
     // ---- dataset (modelo de la SDRAM: lectura sincrona, dato 1 ciclo despues) ----
+    input logic dataset_dato_valido,
+    output wire px_req, lb_req,
     output logic [25:0]         px_addr,      // imagen*784 + pixel
     input  logic [7:0]          px_data,
     output logic [15:0]         lb_addr,      // indice de imagen
     input  logic [7:0]          lb_data,
 
     // ---- estadisticas / perfilado ----
-    output logic [47:0]         ep_e2,        // suma de e^2 (F32) desde CLRSTAT
+    output logic [51:0]         ep_e2,        // suma de e^2 (F32) desde CLRSTAT
     output logic [15:0]         ep_hits,      // aciertos desde CLRSTAT
     output logic [31:0]         cyc_ldx, cyc_fwd, cyc_del, cyc_bwd, cyc_upd,
 
@@ -200,6 +203,8 @@ module motor_dl #(
     wire [25:0] px_base = (img_ext << 9) + (img_ext << 8) + (img_ext << 4);     // img*784
     assign px_addr = px_base + {16'b0, k};
     assign lb_addr = img;
+    assign px_req = VARIABLE_DATASET && st == LX_RUN;
+    assign lb_req = VARIABLE_DATASET && st == LX_LBL;
 
     logic         lx_v1;
     logic [9:0]   lx_k1;
@@ -425,7 +430,8 @@ module motor_dl #(
     // Escritura de la memoria de activaciones (LOADX o sigmoide; nunca a la vez)
     // ============================================================
     always_ff @(posedge clk) begin
-        if (lx_v1)              amem[lx_k1]                    <= q16;
+        if (VARIABLE_DATASET ? (px_req && dataset_dato_valido) : lx_v1)
+            amem[VARIABLE_DATASET ? k : lx_k1] <= q16;
         else if (sig_out_valid) amem[f_about(lay) + rd2]       <= sig_a;
     end
 
@@ -458,9 +464,12 @@ module motor_dl #(
                 end
 
                 // ---------------- LOADX ----------------
-                LX_LBL: st <= LX_LB2;                          // se presenta lb_addr
+                LX_LBL: if (!VARIABLE_DATASET) st <= LX_LB2;
+                        else if (dataset_dato_valido) begin
+                            label <= lb_data[3:0]; st <= LX_RUN; k <= 0;
+                        end
                 LX_LB2: begin label <= lb_data[3:0]; st <= LX_RUN; k <= 0; end
-                LX_RUN: begin
+                LX_RUN: if (!VARIABLE_DATASET || dataset_dato_valido) begin
                     if (k == 10'd783) st <= LX_FIN; else k <= k + 1'b1;
                 end
                 LX_FIN: begin st <= S_IDLE; done <= 1'b1; end   // la ultima escritura cae en este mismo flanco
@@ -494,7 +503,7 @@ module motor_dl #(
                 // 'start', asi que ya seria seguro mirar d_done en D_WAIT (mutante M11 de mut_dl.py: equivalente).
                 D_W1:    st <= D_WAIT;
                 D_WAIT:  if (d_done) begin
-                    ep_e2   <= ep_e2 + {12'b0, d_e2};
+                    ep_e2   <= ep_e2 + {16'b0, d_e2};
                     ep_hits <= ep_hits + {15'b0, d_hit};
                     st <= S_IDLE;  done <= 1'b1;
                 end
