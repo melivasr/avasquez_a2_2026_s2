@@ -6,6 +6,7 @@ module tb_craft21_train;
     localparam BT = 202;
 
     logic clk = 0, reset = 1;
+    wire [191:0] ciclos_fases;
     always #5 clk = ~clk;
 
     craft21_dl_top #(
@@ -14,7 +15,8 @@ module tb_craft21_train;
         .LUT_FILE({PRE, "_lut.hex"})
     ) dut (
         .clk(clk), .reset(reset),
-        .command_accepted(), .local_store(), .local_addr(), .local_wdata()
+        .command_accepted(), .local_store(), .local_addr(), .local_wdata(),
+        .ciclos_fases(ciclos_fases)
     );
 
     `define MOTOR dut.accelerator.u_avs.u_motor
@@ -201,6 +203,12 @@ module tb_craft21_train;
         motor_cycles = `MOTOR.cyc_ldx+`MOTOR.cyc_fwd+`MOTOR.cyc_del+
                        `MOTOR.cyc_bwd+`MOTOR.cyc_upd;
         if (motor_cycles != 8351*N) $fatal(1, "ciclos motor=%0d", motor_cycles);
+        if (ciclos_fases !== {`MOTOR.cyc_upd, `MOTOR.cyc_bwd, `MOTOR.cyc_del,
+                              `MOTOR.cyc_fwd, `MOTOR.cyc_ldx, `AVS.cyc_busy})
+            $fatal(1, "Perfil de ciclos incorrecto: %h", ciclos_fases);
+        $display("PASS perfil: ocupado=%0d LOADX=%0d forward=%0d delta=%0d backward=%0d update=%0d",
+                 ciclos_fases[31:0], ciclos_fases[63:32], ciclos_fases[95:64],
+                 ciclos_fases[127:96], ciclos_fases[159:128], ciclos_fases[191:160]);
         compare_state("final");
         if (hash !== expected_hash[0]) $fatal(1, "hash RTL=%h ref=%h", hash, expected_hash[0]);
         $display("PASS TRAIN N=%0d e2=%0d hits=%0d FNV=%h motor=%0d (%0d/imagen) CPU=%0d ciclos",

@@ -15,34 +15,29 @@ proc leer_palabra {bits indice} {
     return $valor
 }
 
-# Comprueba el encabezado y reúne las dos mitades de e².
-proc decodificar_resultado {bits} {
-    if {![regexp {^[01]{160}$} $bits]} {error "Se esperaban 160 bits binarios"}
-    if {[string trim $bits 0] eq ""} {return [dict create valido 0]}
-    set estado [leer_palabra $bits 0]
-    # Algunos formatos muestran primero el bit más alto. Se reconoce la
-    # orientación por la firma y la versión, sin cambiar el orden de TDO.
-    if {($estado >> 8) != 0xc42101} {
-        set invertido [string reverse $bits]
-        if {([leer_palabra $invertido 0] >> 8) == 0xc42101} {
-            set bits $invertido
-            set estado [leer_palabra $bits 0]
-        }
+# Cada índice corresponde a una palabra de la ventana MMIO.
+proc leer_registro {instancia registro limite} {
+    transaccion_jtag $instancia [expr {0x10000 + 4*$registro}] $limite 1
+}
+
+proc leer_resultado {instancia limite estado} {
+    if {($estado >> 8) != 0xc42102 || !($estado & 1)} {
+        error "Estado terminal o versión inválidos"
     }
-    if {($estado >> 8) != 0xc42101} {
-        error [format "Firma o versión inesperada: 0x%08x" $estado]
-    }
-    set valido [expr {$estado & 1}]
-    if {!$valido} {return [dict create valido 0]}
     set terminado [expr {($estado >> 1) & 1}]
     set fallo [expr {($estado >> 2) & 1}]
     set codigo [expr {($estado >> 4) & 7}]
-    if {($estado & 0x88) || ($fallo != ($codigo != 0)) || (!$terminado && !$fallo)} {
-        error [format "Estado incoherente: 0x%08x" $estado]
+    if {$terminado == $fallo || $fallo != ($codigo != 0)} {error "Estado terminal incoherente"}
+    set e2 0
+    set aciertos 0
+    if {$terminado} {
+        set bajo [leer_registro $instancia 0x0a $limite]
+        set alto [leer_registro $instancia 0x0b $limite]
+        set e2 [expr {($alto << 32) | $bajo}]
+        set aciertos [leer_registro $instancia 0x0c $limite]
     }
-    set e2 [expr {([leer_palabra $bits 2] << 32) | [leer_palabra $bits 1]}]
     return [dict create valido 1 terminado $terminado error $fallo codigo $codigo \
-        e2 $e2 aciertos [leer_palabra $bits 3] ciclos [leer_palabra $bits 4]]
+        e2 $e2 aciertos $aciertos ciclos [leer_registro $instancia 0x17 $limite]]
 }
 
 # Muestra el resultado y convierte ciclos a tiempo de placa.
@@ -62,29 +57,91 @@ proc mostrar_resultado {resultado} {
     }
 }
 
-# Pide al dispositivo una captura completa del registro de datos.
-proc capturar_resultado {instancia} {
-    return [device_virtual_dr_shift -instance_index $instancia -length 160]
+proc leer_perfil {instancia limite} {
+    set perfil [dict create]
+    foreach campo {cfg imagenes busy loadx forward delta backward update espera transacciones} \
+        indice {0x0d 0x15 0x04 0x05 0x06 0x07 0x08 0x09 0x1a 0x19} {
+        dict set perfil $campo [leer_registro $instancia $indice $limite]
+    }
+    return $perfil
 }
 
-# Abre la sesión, selecciona IR 01 y espera una captura válida.
-proc leer_por_jtag {cable dispositivo instancia limite} {
+proc exportar_historial {ruta instancia limite resultado perfil estado} {
+    device_virtual_ir_shift -instance_index $instancia -ir_value 3 -no_captured_ir_value
+    set epocas [leer_registro $instancia 20 $limite]
+    set imagenes [leer_registro $instancia 21 $limite]
+    if {$epocas == 0 || $imagenes == 0} {
+        error "No hay historial de un experimento dinámico"
+    }
+    set registros {}
+    set hz 6250000
+    set ocupado 0
+    for {set epoca 0} {$epoca < $epocas} {incr epoca} {
+        set palabras {}
+        for {set i 0} {$i < 10} {incr i} {
+            lappend palabras [transaccion_jtag $instancia [expr {0x20000 + 40*$epoca + 4*$i}] $limite 1]
+        }
+        lassign $palabras lo hi hits busy loadx forward delta backward update ciclos
+        set e2 [expr {($hi << 32) | $lo}]
+        set tiempo [expr {double($ciclos) / $hz}]
+        incr ocupado $busy
+        lappend registros [list [expr {$epoca+1}] $imagenes $epocas $e2 $hits $busy $loadx \
+            $forward $delta $backward $update $ciclos $tiempo [expr {$tiempo/$imagenes}] \
+            [expr {$imagenes/$tiempo}] [expr {double($busy)/$ciclos}] \
+            [expr {$e2/4294967296.0/10/$imagenes}] [expr {double($hits)/$imagenes}]]
+    }
+    if {[leer_registro $instancia 0x18 $limite] != $estado} {
+        error "La captura cambió durante la lectura de épocas"
+    }
+    set total [dict get $resultado ciclos]
+    puts "Configuración ejecutada: $epocas época(s), $imagenes imagen(es) por época"
+    set archivo [open $ruta w]
+    try {
+        puts $archivo "epoca,imagenes,epocas,e2_q32,aciertos,busy,loadx,forward,delta,backward,update,ciclos_epoca,segundos_epoca,segundos_imagen,imagenes_por_segundo,utilizacion,mse,accuracy,cfg,hz,ciclos_cpu_total,ciclos_espera_avalon,transacciones_avalon,segundos_total,utilizacion_total,throughput_total"
+        foreach fila $registros {
+            lassign $fila epoca _ _ e2 hits _ _ _ _ _ _ ciclos tiempo _ _ utilizacion mse accuracy
+            puts [format "Época %d | e²=%s | aciertos=%d | ciclos=%d | %.6g s | MSE=%.6g | accuracy=%.2f%% | utilización=%.2f%%" \
+                $epoca $e2 $hits $ciclos $tiempo $mse [expr {100*$accuracy}] [expr {100*$utilizacion}]]
+            puts $archivo [join [list {*}$fila [dict get $perfil cfg] $hz $total \
+                [dict get $perfil espera] [dict get $perfil transacciones] \
+                [expr {double($total)/$hz}] [expr {double($ocupado)/$total}] \
+                [expr {double($epocas*$imagenes)*$hz/$total}]] ,]
+        }
+    } finally {
+        close $archivo
+    }
+}
+
+# El mismo IR consulta el estado y lee todos los destinos.
+proc leer_por_jtag {cable dispositivo instancia limite csv checksum binario} {
+    unset -nocomplain ::jtag_etiqueta ::jtag_reversa
     open_device -hardware_name $cable -device_name $dispositivo
     try {
         device_lock -timeout $limite
         try {
-            device_virtual_ir_shift -instance_index $instancia -ir_value 1 -no_captured_ir_value
-            set limite_ms [expr {[clock milliseconds] + $limite}]
-            # Una captura interrumpida por reset puede conservar los primeros bits.
-            # Se exige una segunda captura idéntica antes de publicar los datos.
-            while {[clock milliseconds] < $limite_ms} {
-                set primera [capturar_resultado $instancia]
-                set segunda [capturar_resultado $instancia]
-                if {$primera eq $segunda} {
-                    set resultado [decodificar_resultado $segunda]
-                    if {[dict get $resultado valido]} {return $resultado}
+            device_virtual_ir_shift -instance_index $instancia -ir_value 3 -no_captured_ir_value
+            set plazo [expr {[clock milliseconds] + $limite}]
+            while {[clock milliseconds] < $plazo} {
+                try {
+                    set estado [leer_registro $instancia 0x18 $limite]
+                } trap {CRAFT21 OCUPADO} {} {
+                    after 20
+                    continue
                 }
-                after 20
+                if {($estado >> 8) != 0xc42102} {error "Versión de RUN_STATE incompatible"}
+                if {!($estado & 1)} {
+                    after 20
+                    continue
+                }
+                set resultado [leer_resultado $instancia $limite $estado]
+                if {$csv ne "" && [dict get $resultado terminado]} {
+                    set perfil [leer_perfil $instancia $limite]
+                    exportar_historial $csv $instancia $limite $resultado $perfil $estado
+                }
+                if {[leer_registro $instancia 0x18 $limite] != $estado} {
+                    error "Cambió la corrida durante la lectura"
+                }
+                return [agregar_checksum $resultado $instancia $limite $checksum $binario $estado]
             }
             error "Tiempo agotado esperando un resultado válido"
         } finally {
@@ -94,6 +151,213 @@ proc leer_por_jtag {cable dispositivo instancia limite} {
     } finally {
         catch {close_device}
     }
+}
+
+# El hardware devuelve el parámetro con signo extendido a 32 bits.
+proc fnv_palabra {hash palabra} {
+    for {set bit 0} {$bit < 32} {incr bit 8} {
+        set hash [expr {(($hash ^ (($palabra >> $bit) & 255)) * 1099511628211) & 0xffffffffffffffff}]
+    }
+    return $hash
+}
+
+# Captura de 64 bits. El firmware devuelve una firma, estado y etiqueta.
+proc sondear_ir11 {instancia} {
+    set bits [device_virtual_dr_shift -instance_index $instancia -length 64 -dr_value [string repeat 0 64]]
+    if {![regexp {^[01]{64}$} $bits]} {error "Respuesta IR 11 inválida"}
+    set respuestas {}
+    set anterior 0
+    foreach reversa {0 1} orientacion [list $bits [string reverse $bits]] {
+        if {[info exists ::jtag_reversa] && $reversa != $::jtag_reversa} {continue}
+        set cabecera [leer_palabra $orientacion 1]
+        if {($cabecera >> 26) == 0x2b} {
+            lappend respuestas [list [expr {($cabecera >> 24) & 3}] \
+                [expr {($cabecera >> 22) & 3}] [expr {$cabecera & 0x3fffff}] [leer_palabra $orientacion 0] $reversa]
+        } elseif {($cabecera >> 22) == 0x2d1} {
+            set anterior 1
+        }
+    }
+    if {![llength $respuestas] && $anterior} {error "Protocolo IR 11 anterior. Cargue el SOF de esta revisión."}
+    return $respuestas
+}
+
+proc enviar_ir11 {instancia operacion etiqueta direccion valor} {
+    set solicitud [format %016llx [expr {0x8000000000000000 | ($operacion << 61) |
+                                         ($etiqueta << 59) |
+                                         (($valor & 0xffffffff) << 22) | $direccion}]]
+    device_virtual_dr_shift -instance_index $instancia -length 64 -value_in_hex \
+        -dr_value $solicitud -no_captured_dr_value
+}
+
+proc identificar_ir11 {instancia plazo} {
+    global jtag_etiqueta jtag_reversa
+    set etiqueta 0
+    while {[clock milliseconds] < $plazo} {
+        set etiqueta [expr {($etiqueta + 1) & 3}]
+        set valor [expr {[clock microseconds] & 0xffffffff}]
+        enviar_ir11 $instancia 0 $etiqueta 0 $valor
+        for {set intento 0} {$intento < 8 && [clock milliseconds] < $plazo} {incr intento} {
+            foreach respuesta [sondear_ir11 $instancia] {
+                lassign $respuesta estado eco dir dato reversa
+                if {$estado == 2 && $eco == $etiqueta && $dir == 0 &&
+                    $dato == ($valor ^ 0xc42102a5)} {
+                    set jtag_etiqueta $etiqueta
+                    set jtag_reversa $reversa
+                    return
+                }
+            }
+        }
+    }
+    error "No se pudo identificar IR 11. Revise la revisión del SOF y SW0."
+}
+
+proc transaccion_jtag {instancia direccion limite operacion {valor 0}} {
+    global jtag_etiqueta
+    set plazo [expr {[clock milliseconds] + $limite}]
+    if {![info exists jtag_etiqueta]} {identificar_ir11 $instancia $plazo}
+    set jtag_etiqueta [expr {($jtag_etiqueta + 1) & 3}]
+    enviar_ir11 $instancia $operacion $jtag_etiqueta $direccion $valor
+    while {[clock milliseconds] < $plazo} {
+        foreach respuesta [sondear_ir11 $instancia] {
+            lassign $respuesta estado etiqueta eco dato
+            if {$estado == 0} {
+                unset -nocomplain jtag_etiqueta ::jtag_reversa
+                error "La sesión JTAG se reinició durante la transacción"
+            }
+            if {$etiqueta != $jtag_etiqueta || $eco != $direccion} {continue}
+            if {$estado == 2} {return $dato}
+            if {$estado == 3 && $dato == 1} {
+                return -code error -errorcode {CRAFT21 OCUPADO} "Avalon reservado a Craft21"
+            }
+            if {$estado == 3} {
+                return -code error -errorcode {CRAFT21 RECHAZADO} \
+                    [format "Acceso JTAG rechazado (op=%d, dirección=0x%06x)" $operacion $direccion]
+            }
+        }
+    }
+    unset -nocomplain jtag_etiqueta
+    error [format "Tiempo agotado en IR 11, dirección 0x%06x. Compruebe SW0." $direccion]
+}
+
+proc escribir_registro {instancia registro valor limite} {
+    transaccion_jtag $instancia [expr {0x10000 + 4*$registro}] $limite 2 $valor
+}
+
+proc restaurar_parametros {instancia prefijo limite} {
+    foreach capa {1 2 3} filas {128 64 10} columnas {784 128 64} {
+        foreach tipo {W b lf} clase {0 1 2} ancho {6 6 8} {
+            set archivo [open "${prefijo}_${tipo}${capa}_pre.hex"]
+            try {set palabras [regexp -all -inline {\S+} [read $archivo]]} finally {close $archivo}
+            set cantidad [expr {$tipo eq "W" ? $filas * $columnas : $filas}]
+            if {[llength $palabras] != $cantidad} {error "Dimensión incorrecta de $tipo$capa"}
+            escribir_registro $instancia 0x10 [expr {($clase << 20) | ($capa << 18)}] $limite
+            foreach palabra $palabras {
+                if {![regexp [format {^[0-9a-fA-F]{%d}$} $ancho] $palabra]} {
+                    error "Formato inválido en $tipo$capa"
+                }
+                scan $palabra %x valor
+                escribir_registro $instancia 0x11 $valor $limite
+            }
+            puts "Cargado $tipo$capa ($cantidad palabras)"
+        }
+    }
+}
+
+proc configurar_experimento {cable dispositivo instancia limite epocas imagenes restaurar} {
+    unset -nocomplain ::jtag_etiqueta ::jtag_reversa
+    open_device -hardware_name $cable -device_name $dispositivo
+    try {
+        device_lock -timeout $limite
+        try {
+            set consulta [expr {$epocas eq "" && $imagenes eq "" && $restaurar eq ""}]
+            device_virtual_ir_shift -instance_index $instancia -ir_value 3 -no_captured_ir_value
+            try {
+                set id [leer_registro $instancia 0 $limite]
+            } trap {CRAFT21 OCUPADO} {mensaje opciones} {
+                if {!$consulta} {return -options $opciones $mensaje}
+                puts "Estado: EJECUCIÓN (Avalon reservado a Craft21)"
+                return
+            }
+            set cfg [leer_registro $instancia 13 $limite]
+            set capacidad [leer_registro $instancia 22 $limite]
+            if {$id != 0x444c0100 || $capacidad == 0} {error "Diseño dinámico inaccesible. Libere SW0 con SW1 en 0."}
+            set max_epocas [expr {$capacidad >> 16}]
+            set max_imagenes [expr {$capacidad & 65535}]
+            set actuales [leer_registro $instancia 20 $limite]
+            set imagenes_actuales [leer_registro $instancia 21 $limite]
+            puts [format "ID=%08x CFG=%08x | máximo épocas=%d imágenes=%d | configuración=%d x %d" \
+                $id $cfg $max_epocas $max_imagenes $actuales $imagenes_actuales]
+            if {$consulta} {
+                set estado [leer_registro $instancia 0x18 $limite]
+                if {$estado & 1} {mostrar_resultado [leer_resultado $instancia $limite $estado]} else {puts "Estado: ESPERA"}
+                return
+            }
+            if {![string is integer -strict $epocas] || $epocas < 1 || $epocas > $max_epocas ||
+                ![string is integer -strict $imagenes] || $imagenes < 1 || $imagenes > $max_imagenes} {
+                error "Indique --epochs 1..$max_epocas y --images 1..$max_imagenes"
+            }
+            escribir_registro $instancia 0x14 0 $limite
+            if {$restaurar ne ""} {
+                set inicio [clock microseconds]
+                restaurar_parametros $instancia $restaurar $limite
+                puts [format "Restauración JTAG: %.3f s (109588 palabras)" \
+                    [expr {([clock microseconds]-$inicio)/1e6}]]
+            }
+            escribir_registro $instancia 0x15 $imagenes $limite
+            escribir_registro $instancia 0x03 4 $limite
+            escribir_registro $instancia 0x14 $epocas $limite
+            if {[leer_registro $instancia 20 $limite] != $epocas ||
+                [leer_registro $instancia 21 $limite] != $imagenes} {
+                error "La FPGA no confirmó la configuración"
+            }
+            puts "Configuración verificada. Active SW1 para iniciar."
+        } finally {
+            catch {device_virtual_ir_shift -instance_index $instancia -ir_value 0 -no_captured_ir_value}
+            catch {device_unlock}
+        }
+    } finally {
+        catch {close_device}
+    }
+}
+
+proc agregar_checksum {resultado instancia limite habilitado binario estado} {
+    if {(!$habilitado && $binario eq "") || ![dict get $resultado terminado]} {return $resultado}
+    device_virtual_ir_shift -instance_index $instancia -ir_value 3 -no_captured_ir_value
+    set inicio [clock microseconds]
+    set hash 1469598103934665603
+    set archivo ""
+    if {$binario ne ""} {
+        set archivo [file tempfile temporal "${binario}.XXXXXX"]
+        fconfigure $archivo -translation binary
+    }
+    try {
+        foreach capa {1 2 3} filas {128 64 10} columnas {784 128 64} {
+            foreach tipo {W b} clase {0 1} cantidad [list [expr {$filas * $columnas}] $filas] {
+                puts "Leyendo $tipo$capa desde la FPGA"
+                escribir_registro $instancia 0x12 [expr {($clase << 20) | ($capa << 18)}] $limite
+                for {set i 0} {$i < $cantidad} {incr i} {
+                    set palabra [leer_registro $instancia 0x13 $limite]
+                    set hash [fnv_palabra $hash $palabra]
+                    if {$archivo ne ""} {puts -nonewline $archivo [binary format i $palabra]}
+                }
+            }
+        }
+        if {[leer_registro $instancia 0x18 $limite] != $estado} {
+            error "La captura cambió durante la extracción"
+        }
+        if {$archivo ne ""} {
+            close $archivo
+            set archivo ""
+            file rename -force -- $temporal $binario
+        }
+    } finally {
+        if {$archivo ne ""} {catch {close $archivo}}
+        if {[info exists temporal]} {file delete -- $temporal}
+    }
+    puts [format "Recuperación JTAG: %.3f s (109386 palabras)" \
+        [expr {([clock microseconds]-$inicio)/1e6}]]
+    dict set resultado checksum [format %016llx $hash]
+    return $resultado
 }
 
 # Usa el nombre indicado o la única opción disponible.
@@ -108,36 +372,17 @@ proc elegir_dispositivo {tipo candidatos pedido} {
 
 # Prueba la decodificación sin conectar la placa.
 proc probar_orden_bits {} {
-    # Estado C4210103, e² 01234567:89ABCDEF, aciertos A5C36912, ciclos 10203040.
-    set bits [join {
-        11000000100000001000010000100011
-        11110111101100111101010110010001
-        11100110101000101100010010000000
-        01001000100101101100001110100101
-        00000010000011000000010000001000
-    } ""]
-    set esperado [dict create valido 1 terminado 1 error 0 codigo 0 \
-        e2 81985529216486895 aciertos 2781047058 ciclos 270544960]
-    if {[decodificar_resultado $bits] ne $esperado ||
-        [decodificar_resultado [string reverse $bits]] ne $esperado} {
-        error "Falló el patrón de orden de bits"
+    set bits [string reverse [format %064b 0xada1000089abcdef]]
+    if {[leer_palabra $bits 0] != 0x89abcdef || [leer_palabra $bits 1] != 0xada10000} {
+        error "Falló el patrón asimétrico de IR 11"
     }
-    if {[dict get [decodificar_resultado [string repeat 0 160]] valido]} {error "Reset aceptado"}
-    if {![catch {decodificar_resultado [string replace $bits 31 31 0]}]} {error "Firma inválida aceptada"}
-    puts "PASS patrón asimétrico de 160 bits"
+    puts "PASS patrón asimétrico de 64 bits"
 }
 
-# Procesa las opciones y selecciona el cable y el dispositivo.
 proc ejecutar_lector {args} {
     if {$args eq "--self-test"} {probar_orden_bits; return}
-    if {[llength $args] == 2 && [lindex $args 0] eq "--bits"} {
-        set resultado [decodificar_resultado [lindex $args 1]]
-        if {![dict get $resultado valido]} {error "Captura pendiente"}
-        puts "Captura simulada"
-        mostrar_resultado $resultado
-        return
-    }
-    set opciones [dict create --cable "" --dispositivo "" --instancia 0 --timeout-ms 5000]
+    set opciones [dict create --csv "" --cable "" --dispositivo "" --instancia 0 --timeout-ms 5000 \
+                              --checksum 0 --epochs "" --images "" --restore "" --info 0 --expected "" --params-bin ""]
     if {[llength $args] % 2} {error "Use pares opción valor: [dict keys $opciones]"}
     foreach {opcion valor} $args {
         if {![dict exists $opciones $opcion]} {error "Opción desconocida: $opcion"}
@@ -154,8 +399,37 @@ proc ejecutar_lector {args} {
     }
     set dispositivo [elegir_dispositivo --dispositivo $dispositivos [dict get $opciones --dispositivo]]
     puts "Cable: $cable | FPGA: $dispositivo | instancia virtual: $instancia"
-    set resultado [leer_por_jtag $cable $dispositivo $instancia $limite]
+    set epocas [dict get $opciones --epochs]
+    set imagenes [dict get $opciones --images]
+    set restaurar [dict get $opciones --restore]
+    if {[dict get $opciones --info] || $epocas ne "" || $imagenes ne "" || $restaurar ne ""} {
+        set comienzo [clock milliseconds]
+        configurar_experimento $cable $dispositivo $instancia $limite $epocas $imagenes $restaurar
+        if {$epocas ne ""} {puts "Configuración y carga JTAG: [expr {([clock milliseconds]-$comienzo)/1000.0}] s"}
+        return
+    }
+    set checksum [dict get $opciones --checksum]
+    if {$checksum ni {0 1}} {error "Use --checksum 0 o 1"}
+    if {$checksum} {
+        set referencia [dict get $opciones --expected]
+        if {$referencia eq ""} {error "Use --expected con el archivo *_hash.hex del experimento"}
+        set archivo [open $referencia]
+        try {set esperado [string tolower [string trim [read $archivo]]]} finally {close $archivo}
+        if {![regexp {^[0-9a-f]{16}$} $esperado]} {error "Checksum de referencia inválido"}
+    }
+    set comienzo [clock milliseconds]
+    set resultado [leer_por_jtag $cable $dispositivo $instancia $limite [dict get $opciones --csv] $checksum [dict get $opciones --params-bin]]
     mostrar_resultado $resultado
+    puts "Espera y recuperación en el host: [expr {([clock milliseconds]-$comienzo)/1000.0}] s"
+    if {[dict exists $resultado checksum]} {
+        set obtenido [dict get $resultado checksum]
+        puts "Checksum FPGA: $obtenido"
+        if {$checksum} {
+            puts "Checksum esperado: $esperado"
+            if {$obtenido ne $esperado} {error "FAIL checksum"}
+            puts "PASS checksum"
+        }
+    }
     if {[dict get $resultado error]} {error "Craft21 informó un error"}
 }
 
