@@ -276,7 +276,7 @@ proc comprobar_sdram {instancia limite} {
 proc probar_sdram {instancia limite} {
     comprobar_sdram $instancia $limite
     if {[leer_registro $instancia 0x21 $limite] != 0} {
-        error "Pruebe la SDRAM después de SW0, antes de cargar el dataset"
+        error "Pruebe la SDRAM antes de cargar un dataset, tras programar el SOF"
     }
     set inicio [clock microseconds]
     set patrones {0x0 0x0000ffff 0x7fc 0xffff0000 0x800 0xaaaa5555
@@ -432,7 +432,7 @@ proc cargar_dataset_sdram {instancia limite directorio cantidad} {
     if {([leer_registro $instancia 0x20 $limite] & 3) != 3} {error "SDRAM no confirmó el dataset"}
 }
 
-proc configurar_experimento {cable dispositivo instancia limite epocas imagenes restaurar dataset cantidad prueba} {
+proc configurar_experimento {cable dispositivo instancia limite epocas imagenes restaurar dataset cantidad prueba solo_carga} {
     unset -nocomplain ::jtag_etiqueta ::jtag_reversa
     open_device -hardware_name $cable -device_name $dispositivo
     try {
@@ -471,6 +471,18 @@ proc configurar_experimento {cable dispositivo instancia limite epocas imagenes 
                 if {$estado & 1} {mostrar_resultado [leer_resultado $instancia $limite $estado]} else {puts "Estado: ESPERA"}
                 return
             }
+            if {$solo_carga} {
+                if {$max_imagenes <= 2} {error "La revisión FPGA no tiene dataset SDRAM"}
+                if {$actuales != 0 || ([leer_registro $instancia 0x18 $limite] & 1)} {
+                    error "Para reemplazar el dataset, baje SW1 y aplique y libere SW0."
+                }
+                if {![string is integer -strict $cantidad] || $cantidad < 1 || $cantidad > $max_imagenes} {
+                    error "Indique --dataset-count 1..$max_imagenes"
+                }
+                cargar_dataset_sdram $instancia $limite $dataset $cantidad
+                puts "Dataset confirmado en SDRAM ($cantidad imágenes)."
+                return
+            }
             if {![string is integer -strict $epocas] || $epocas < 1 || $epocas > $max_epocas ||
                 ![string is integer -strict $imagenes] || $imagenes < 1 || $imagenes > $max_imagenes} {
                 error "Indique --epochs 1..$max_epocas y --images 1..$max_imagenes"
@@ -487,7 +499,7 @@ proc configurar_experimento {cable dispositivo instancia limite epocas imagenes 
                 }
                 if {([leer_registro $instancia 0x20 $limite] & 3) != 3 ||
                     $imagenes > [leer_registro $instancia 0x21 $limite]} {
-                    error "Cargue y verifique el dataset con --dataset-dir antes de iniciar"
+                    error "Cargue y verifique el dataset con --load-dataset 1 antes de iniciar"
                 }
             } elseif {$dataset ne ""} {error "La revisión FPGA no tiene dataset SDRAM"}
             if {$restaurar ne ""} {
@@ -591,7 +603,7 @@ proc probar_orden_bits {} {
 proc ejecutar_lector {args} {
     if {$args eq "--self-test"} {probar_orden_bits; return}
     set opciones [dict create --csv "" --cable "" --dispositivo "" --instancia 0 --timeout-ms 5000 \
-                              --checksum 0 --epochs "" --images "" --restore "" --info 0 --expected "" --params-bin "" --lfsr-bin "" --dataset-dir "" --dataset-count "" --sdram-test 0 --jtag-mode bloque]
+                              --checksum 0 --epochs "" --images "" --restore "" --info 0 --expected "" --params-bin "" --lfsr-bin "" --dataset-dir "" --dataset-count "" --load-dataset 0 --sdram-test 0 --jtag-mode bloque]
     if {[llength $args] % 2} {error "Use pares opción valor: [dict keys $opciones]"}
     foreach {opcion valor} $args {
         if {![dict exists $opciones $opcion]} {error "Opción desconocida: $opcion"}
@@ -616,12 +628,18 @@ proc ejecutar_lector {args} {
     set dataset [dict get $opciones --dataset-dir]
     set cantidad [dict get $opciones --dataset-count]
     set prueba [dict get $opciones --sdram-test]
+    set solo_carga [dict get $opciones --load-dataset]
+    if {$solo_carga ni {0 1}} {error "Use --load-dataset 0 o 1"}
+    if {$solo_carga && ($dataset eq "" || $cantidad eq "" || $epocas ne "" ||
+        $imagenes ne "" || $restaurar ne "" || $prueba || [dict get $opciones --info])} {
+        error "--load-dataset 1 requiere --dataset-dir y --dataset-count sin opciones de entrenamiento o consulta"
+    }
     if {$prueba ni {0 1} || ($cantidad ne "" && $dataset eq "")} {
         error "Opciones SDRAM inválidas"
     }
     if {[dict get $opciones --info] || $epocas ne "" || $imagenes ne "" || $restaurar ne "" || $dataset ne "" || $prueba} {
         set comienzo [clock milliseconds]
-        configurar_experimento $cable $dispositivo $instancia $limite $epocas $imagenes $restaurar $dataset $cantidad $prueba
+        configurar_experimento $cable $dispositivo $instancia $limite $epocas $imagenes $restaurar $dataset $cantidad $prueba $solo_carga
         if {$epocas ne ""} {puts "Configuración y carga JTAG: [expr {([clock milliseconds]-$comienzo)/1000.0}] s"}
         return
     }

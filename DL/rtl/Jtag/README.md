@@ -1,12 +1,12 @@
 # Virtual JTAG de Craft21
 
-Esto configurar y controlar la FPGA DE1-SoC desde el host
-mediante un cable USB-Blaster. El módulo [jtag.sv](jtag.sv) adapta Virtual
+Virtual JTAG permite configurar y controlar la FPGA DE1-SoC desde el
+computador mediante un cable USB-Blaster. El módulo [jtag.sv](jtag.sv) adapta Virtual
 JTAG a la interfaz Avalon-MM del top integrado, de modo que Tcl pueda leer y
 escribir registros MMIO sin modificar el núcleo de Craft21.
 
 El diseño usa una instancia Virtual JTAG con IR de dos bits. JTAG proporciona
-TCK independiente de CORE_CLK; los módulos sincronizan las solicitudes y
+TCK, independiente de CORE_CLK. Los módulos sincronizan las solicitudes y
 confirmaciones entre ambos dominios.
 
 ## Archivos principales
@@ -17,7 +17,7 @@ confirmaciones entre ambos dominios.
 | [connect.sv](connect.sv) | Implementa el protocolo de transacciones individuales |
 | [connect_bloques.sv](connect_bloques.sv) | Implementa lecturas y escrituras de bloques |
 | [jtag.sv](jtag.sv) | Convierte solicitudes JTAG en accesos Avalon-MM |
-| [leer_resultados_jtag.tcl](leer_resultados_jtag.tcl) | Identifica el cable y FPGA, configura, carga y recupera datos |
+| [leer_resultados_jtag.tcl](leer_resultados_jtag.tcl) | Identifica el cable y la FPGA, configura, carga y recupera datos |
 
 El archivo Tcl usa `quartus_stp -t` y debe ejecutarse con el SOF de la
 revisión dinámica. Para evitar ambigüedades, se recomienda iniciar desde la
@@ -78,10 +78,9 @@ Un registro MMIO se escribe primero con una operación JTAG y luego se verifica
 mediante lectura de retorno. Esta lectura de confirmación evita considerar
 válida una configuración que la FPGA no haya aceptado.
 
-El buzón conserva los campos de dirección, operación y dato hasta que
-Craft21 o el anfitrión reconoce la solicitud. SW0 cancela la sesión y
-reinicia el enlace. Durante una sesión activa, el top impide que SW1
-inicie una corrida.
+El buzón conserva la dirección, la operación y el dato hasta que el
+maestro Avalon confirma el acceso. SW0 reinicia el enlace. El top bloquea
+el inicio por SW1 mientras haya una solicitud JTAG pendiente.
 
 ## Configuración de épocas e imágenes
 
@@ -101,20 +100,13 @@ quartus_stp -t DL/rtl/Jtag/leer_resultados_jtag.tcl \
   --instancia 0 --info 1
 ```
 
-Configurar una corrida:
-
-```bash
-make -C DL/rtl fpga-configure EPOCHS=3 IMAGES=100
-```
-
-Equivalente directo desde la raíz:
+Para configurar una corrida con MNIST ya residente en SDRAM, use Tcl desde
+la raíz del repositorio:
 
 ```bash
 quartus_stp -t DL/rtl/Jtag/leer_resultados_jtag.tcl \
   --instancia 0 \
-  --epochs 3 \
-  --images 100 \
-  --dataset-dir DL/data/mnist
+  --epochs 3 --images 100
 ```
 
 La configuración usa los registros MMIO de [craft21_dl_top.sv](../craft21_dl_top.sv):
@@ -133,8 +125,10 @@ suba SW1 durante al menos 20 ms y manténgalo arriba. LEDR1 indica ejecución,
 LEDR2 indica finalización y LEDR3 indica error.
 
 Para iniciar una nueva sesión sin reprogramar el SOF, deje SW1 abajo, afirme
-SW0 y bájelo. Esta acción reinicia el control y invalida el dataset lógico,
-pero conserva el contenido de W, b y las semillas LFSR.
+SW0 y bájelo. El control vuelve a espera y MNIST sigue disponible si su
+carga llegó al commit. Los pesos, sesgos y estados LFSR conservan los
+cambios del entrenamiento. Use `--restore` al configurar cada nueva corrida
+después de SW0 para recuperar los valores iniciales.
 
 ## Carga de MNIST por SDRAM
 
@@ -146,28 +140,51 @@ train-images-idx3-ubyte
 train-labels-idx1-ubyte
 ```
 
-El lector carga el dataset en SDRAM antes de habilitar la configuración.
-Luego solicita una relectura y compara los bytes recibidos con el IDX.
-Solo se confirma el commit cuando todos los datos coinciden.
+El lector escribe el dataset en SDRAM y compara la lectura de retorno con
+los IDX. Confirma el dataset mediante commit cuando todos los datos coinciden.
 
-Ejemplo:
+Con SW1 abajo y el núcleo en espera, cargue MNIST por separado:
 
 ```bash
 quartus_stp -t DL/rtl/Jtag/leer_resultados_jtag.tcl \
-  --instancia 0 \
-  --epochs 2 \
-  --images 100 \
-  --dataset-count 1000 \
-  --dataset-dir DL/data/mnist
+  --load-dataset 1 --dataset-dir DL/data/mnist --dataset-count 60000
 ```
 
-`--dataset-count` permite cargar más imágenes que las usadas por la corrida.
-El máximo admitido por esta revisión es 60 000 imágenes.
+La carga independiente deja la placa en espera. Con un SOF recién
+programado y el dataset confirmado, configure la primera corrida:
+
+```bash
+quartus_stp -t DL/rtl/Jtag/leer_resultados_jtag.tcl --epochs 1 --images 1000
+```
+
+Active SW1 para iniciar. Después de recuperar los resultados, baje SW1,
+aplique y libere SW0 y configure la siguiente corrida con el mismo dataset:
+
+```bash
+quartus_stp -t DL/rtl/Jtag/leer_resultados_jtag.tcl \
+  --epochs 1 --images 1000 \
+  --restore DL/resultados-generados/referencia/m2_hist/m2_hist
+```
+
+Use el prefijo de los parámetros iniciales con los que se generó el SOF.
+Suba SW1 tras cada configuración. Para reemplazar MNIST, vuelva a ejecutar
+la carga independiente con el núcleo en espera y sin una corrida configurada.
+La escritura de DATASET_SIZE invalida el dataset anterior hasta el nuevo
+commit. Si se interrumpe esa carga, vuelva a iniciarla.
+
+El modo combinado sigue disponible con `--epochs`, `--images` y
+`--dataset-dir`. El objetivo de Make `fpga-configure` usa ese modo y vuelve
+a cargar MNIST. Si omite `--dataset-count`, la carga combinada usa `--images`.
+
+```bash
+make -C DL/rtl fpga-configure EPOCHS=3 IMAGES=100
+```
 
 El cursor SDRAM se configura por IR 11 en `0x10088`. Cada palabra del dataset
 se transfiere a `0x1008C`.
 
-Probar la interfaz SDRAM:
+Para probar la interfaz SDRAM, ejecute el diagnóstico antes de cargar
+MNIST. Si ya hay un dataset confirmado, reprograme el SOF antes de la prueba.
 
 ```bash
 make -C DL/rtl fpga-sdram-test
@@ -204,7 +221,7 @@ core lee o escribe SDRAM.
 
 La respuesta del bloque fija `2` como estado terminado y `3` como rechazo.
 Un ID ya aceptado no ejecuta nuevamente el bloque ni vuelve a avanzar el
-cursor. Si el host pierde un timeout, Tcl reintenta una vez el mismo ID.
+cursor. Si vence el tiempo de espera, Tcl reintenta una vez con el mismo ID.
 
 El modo predeterminado es por bloques:
 
@@ -224,18 +241,16 @@ por palabra.
 
 ## Lectura de resultados
 
-Cuando LEDR2 indica finalización, ejecutar:
+Cuando LEDR2 indique el fin de la corrida, ejecute:
 
 ```bash
 quartus_stp -t DL/rtl/Jtag/leer_resultados_jtag.tcl \
   --instancia 0 \
-  --csv metricas.csv \
-  --checksum 1 \
-  --lfsr-bin semillas.bin \
-  --expected DL/resultados-generados/referencia/m2_hist/m2_hist_hash.hex
+  --csv metricas.csv --lfsr-bin semillas.bin
 ```
 
-La recuperación puede exportar:
+Para comparar el checksum, agregue `--checksum 1 --expected RUTA` y use
+el hash de referencia de esa corrida. La recuperación puede exportar:
 
 | Opción | Archivo o dato generado |
 |---|---|
@@ -257,8 +272,9 @@ los datos.
 | `--timeout-ms 5000` | `5000` | Timeout de bloqueo y transferencia |
 | `--epochs N` | vacío | Número de épocas |
 | `--images N` | vacío | Imágenes por época |
+| `--load-dataset 1` | `0` | Cargar y verificar MNIST sin configurar el entrenamiento |
 | `--dataset-dir RUTA` | vacío | Directorio con IDX de MNIST |
-| `--dataset-count N` | igual a `--images` | Imágenes cargadas a SDRAM |
+| `--dataset-count N` | igual a `--images` en el modo combinado | Imágenes cargadas a SDRAM. Obligatorio en carga independiente |
 | `--restore PREFIJO` | vacío | Restaurar pesos, sesgos y semillas |
 | `--jtag-mode bloque` | `bloque` | Transferencia por bloques o por palabra |
 | `--info 1` | `0` | Consultar revisión y configuración |
@@ -271,8 +287,7 @@ Ejemplos adicionales:
 quartus_stp -t DL/rtl/Jtag/leer_resultados_jtag.tcl \
   --instancia 0 \
   --epochs 1 --images 100 \
-  --restore DL/resultados-generados/referencia/m2_hist/m2_hist \
-  --dataset-dir DL/data/mnist
+  --restore DL/resultados-generados/referencia/m2_hist/m2_hist
 
 # Consultar solo el estado
 quartus_stp -t DL/rtl/Jtag/leer_resultados_jtag.tcl \

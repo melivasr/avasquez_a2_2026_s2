@@ -17,11 +17,11 @@ export PATH
 
 EPOCHS ?= 1
 IMAGES ?= 2
-DATASET_COUNT ?=
+DATASET_COUNT ?= 60000
 TRAIN_DIR ?= $(REF_DIR)/m$(IMAGES)_hist
 INSTANCE ?= 0
 TIMEOUT_MS ?= 5000
-RESTORE ?=
+RESTORE ?= $(REF_DIR)/m2_hist/m2_hist
 CSV ?=
 CHECKSUM ?= 0
 EXPECTED ?=
@@ -30,7 +30,7 @@ LFSR_BIN ?=
 JTAG_MODE ?= bloque
 
 .PHONY: all fpga-prep fpga-sim-train fpga-sim-placa fpga-compile \
-	fpga-info fpga-configure fpga-sdram-test fpga-results clean
+	fpga-info fpga-load-dataset fpga-configure fpga-sdram-test fpga-results clean
 
 all: fpga-info
 
@@ -85,11 +85,16 @@ fpga-compile:
 fpga-info:
 	quartus_stp -t "$(JTAG_TCL)" --instancia $(INSTANCE) --info 1 --jtag-mode $(JTAG_MODE)
 
-fpga-configure:
+fpga-load-dataset:
 	quartus_stp -t "$(JTAG_TCL)" --instancia $(INSTANCE) --timeout-ms $(TIMEOUT_MS) \
-		--epochs $(EPOCHS) --images $(IMAGES) --dataset-dir "$(DATASET_DIR)" \
-		$(if $(DATASET_COUNT),--dataset-count $(DATASET_COUNT)) \
-		$(if $(RESTORE),--restore "$(RESTORE)") --jtag-mode $(JTAG_MODE)
+		--load-dataset 1 --dataset-dir "$(DATASET_DIR)" --dataset-count $(DATASET_COUNT) \
+		--jtag-mode $(JTAG_MODE)
+
+# MNIST ya debe estar en SDRAM. Tcl restaura antes de habilitar la corrida.
+fpga-configure:
+	@test -n "$(strip $(RESTORE))" || { echo "Indique RESTORE con el prefijo de las precargas del SOF." >&2; exit 1; }
+	quartus_stp -t "$(JTAG_TCL)" --instancia $(INSTANCE) --timeout-ms $(TIMEOUT_MS) \
+		--epochs $(EPOCHS) --images $(IMAGES) --restore "$(RESTORE)" --jtag-mode $(JTAG_MODE)
 
 fpga-sdram-test:
 	quartus_stp -t "$(JTAG_TCL)" --instancia $(INSTANCE) --timeout-ms $(TIMEOUT_MS) --sdram-test 1 --jtag-mode $(JTAG_MODE)

@@ -7,8 +7,8 @@ module sdram_dataset_interface (
     input logic [31:0] wdata,
     output logic [31:0] rdata,
     output wire espera, error,
-    output logic dataset_valido,
-    output logic [15:0] imagenes,
+    output logic dataset_valido = 0,
+    output logic [15:0] imagenes = 0,
     input logic px_req, lb_req,
     input logic [25:0] px_addr,
     input logic [15:0] lb_addr,
@@ -28,7 +28,7 @@ module sdram_dataset_interface (
     logic [26:0] cursor, escritos;
     // Los píxeles ocupan los primeros N × 784 bytes. Las N etiquetas van
     // a continuación y la carga se completa hasta un múltiplo de cuatro.
-    logic [25:0] etiquetas;
+    logic [25:0] etiquetas = 0;
     wire [26:0] total = ({1'b0, etiquetas} + {11'd0, imagenes} + 27'd3) & ~27'd3;
     logic [31:0] datos_bus;
     logic escritura, cache_valida;
@@ -82,15 +82,16 @@ module sdram_dataset_interface (
         estado == ALTO ? datos_bus[31:16] : datos_bus[15:0];
 
     always_ff @(posedge clk) begin
-        // SW0 descarta la configuración y la caché. El controlador físico
-        // sigue refrescando la memoria.
+        // SW0 reinicia el acceso y la caché. El tamaño y la posición de las
+        // etiquetas se conservan si la carga llegó al commit.
         if (reset) begin
             estado <= LIBRE;
             cursor <= 0;
             escritos <= 0;
-            etiquetas <= 0;
-            imagenes <= 0;
-            dataset_valido <= 0;
+            if (!dataset_valido) begin
+                etiquetas <= 0;
+                imagenes <= 0;
+            end
             rdata <= 0;
             cache_valida <= 0;
         end else begin
