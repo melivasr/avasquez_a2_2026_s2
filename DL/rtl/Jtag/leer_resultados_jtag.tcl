@@ -297,6 +297,58 @@ proc probar_sdram {instancia limite} {
         [expr {([clock microseconds]-$inicio)/1e6}]]
 }
 
+# Usa el orden de captura detectado por el eco de IR 11.
+proc capturar_bloque {instancia largo} {
+    set bits [device_virtual_dr_shift -instance_index $instancia -length $largo \
+        -dr_value [string repeat 0 $largo]]
+    if {[string length $bits] != $largo} {error "Scan VJTAG incompleto"}
+    if {$::jtag_reversa} {set bits [string reverse $bits]}
+    if {([leer_palabra $bits 0] & 63) != 0x2b} {
+        error "SOF sin protocolo de bloques. Use --jtag-mode palabra."
+    }
+    return $bits
+}
+
+proc transferir_bloque {instancia palabras leer limite} {
+    set n [llength $palabras]
+    set largo [expr {32 + 32*$n}]
+    set id [expr {($::jtag_bloque_id + 1) & 65535}]
+    set control [expr {($leer << 31) | ($n << 24) | ($id << 8)}]
+    set trama ""
+    if {!$leer} {
+        foreach palabra [lreverse $palabras] {append trama [format %08x $palabra]}
+    }
+    append trama [format %08x [expr {$control | 0xa5}]]
+    # Si se pierde la confirmación se repite el mismo ID, nunca uno nuevo.
+    for {set intento 0} {$intento < 2} {incr intento} {
+        device_virtual_dr_shift -instance_index $instancia -length [expr {$leer ? 32 : $largo}] \
+            -dr_value $trama -value_in_hex -no_captured_dr_value
+        set plazo [expr {[clock milliseconds] + $limite}]
+        while {[clock milliseconds] < $plazo} {
+            set respuesta [leer_palabra [capturar_bloque $instancia 32] 0]
+            set estado [expr {($respuesta >> 6) & 3}]
+            if {$estado == 0 && $::jtag_bloque_visto} {error "Se reinició la sesión de bloques"}
+            if {$estado < 2 || (($respuesta >> 8) & 65535) != $id} {continue}
+            if {$estado != 2 || ($respuesta & 0xffffff00) != $control} {
+                error "Bloque rechazado o inválido. Reinicie la carga del dataset."
+            }
+            if {$leer} {
+                set bits [capturar_bloque $instancia $largo]
+                if {[leer_palabra $bits 0] != $respuesta} {error "Cambió la respuesta del bloque"}
+                for {set i 0} {$i < $n} {incr i} {
+                    if {[leer_palabra $bits [expr {$i+1}]] != [lindex $palabras $i]} {
+                        error "La lectura SDRAM difiere del IDX. El dataset sigue inválido."
+                    }
+                }
+            }
+            set ::jtag_bloque_id $id
+            set ::jtag_bloque_visto 1
+            return
+        }
+    }
+    error "Timeout en bloque $id. Reinicie la carga del dataset."
+}
+
 # MNIST IDX: primer bloque de imágenes seguido por el bloque de etiquetas.
 proc transferir_idx {instancia limite ruta cabecera cantidad leer} {
     set archivo [open $ruta rb]
@@ -311,6 +363,12 @@ proc transferir_idx {instancia limite ruta cabecera cantidad leer} {
             # El único fragmento no múltiplo de cuatro está al final de las etiquetas.
             append bytes [string repeat \x00 [expr {(-[string length $bytes]) & 3}]]
             binary scan $bytes iu* palabras
+            if {$::jtag_modo eq "bloque"} {
+                for {set i 0} {$i < [llength $palabras]} {incr i 64} {
+                    transferir_bloque $instancia [lrange $palabras $i [expr {$i+63}]] $leer $limite
+                }
+                continue
+            }
             foreach palabra $palabras {
                 if {$leer} {
                     if {[leer_registro $instancia 0x23 $limite] != $palabra} {
@@ -355,8 +413,17 @@ proc cargar_dataset_sdram {instancia limite directorio cantidad} {
     foreach operacion {carga verificación} leer {0 1} {
         escribir_registro $instancia 0x22 0 $limite
         set inicio [clock microseconds]
+        if {$::jtag_modo eq "bloque"} {
+            device_virtual_ir_shift -instance_index $instancia -ir_value [expr {$leer ? 2 : 1}] -no_captured_ir_value
+            set previo [leer_palabra [capturar_bloque $instancia 32] 0]
+            set ::jtag_bloque_id [expr {($previo >> 8) & 65535}]
+            set ::jtag_bloque_visto [expr {($previo >> 6) & 3}]
+        }
         transferir_idx $instancia $limite $pixeles 16 [expr {784*$cantidad}] $leer
         transferir_idx $instancia $limite $etiquetas 8 $cantidad $leer
+        if {$::jtag_modo eq "bloque"} {
+            device_virtual_ir_shift -instance_index $instancia -ir_value 3 -no_captured_ir_value
+        }
         set segundos [expr {max(1,[clock microseconds]-$inicio)/1e6}]
         puts [format "SDRAM %s: %d bytes, %.3f s, %.1f bytes/s" \
             $operacion $total $segundos [expr {$total/$segundos}]]
@@ -524,12 +591,14 @@ proc probar_orden_bits {} {
 proc ejecutar_lector {args} {
     if {$args eq "--self-test"} {probar_orden_bits; return}
     set opciones [dict create --csv "" --cable "" --dispositivo "" --instancia 0 --timeout-ms 5000 \
-                              --checksum 0 --epochs "" --images "" --restore "" --info 0 --expected "" --params-bin "" --lfsr-bin "" --dataset-dir "" --dataset-count "" --sdram-test 0]
+                              --checksum 0 --epochs "" --images "" --restore "" --info 0 --expected "" --params-bin "" --lfsr-bin "" --dataset-dir "" --dataset-count "" --sdram-test 0 --jtag-mode bloque]
     if {[llength $args] % 2} {error "Use pares opción valor: [dict keys $opciones]"}
     foreach {opcion valor} $args {
         if {![dict exists $opciones $opcion]} {error "Opción desconocida: $opcion"}
         dict set opciones $opcion $valor
     }
+    set ::jtag_modo [dict get $opciones --jtag-mode]
+    if {$::jtag_modo ni {bloque palabra}} {error "Use --jtag-mode bloque o palabra"}
     set instancia [dict get $opciones --instancia]
     set limite [dict get $opciones --timeout-ms]
     if {![string is integer -strict $instancia] || $instancia < 0 ||

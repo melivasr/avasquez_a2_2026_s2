@@ -1,4 +1,6 @@
 // Basado en el ejemplo de Virtual JTAG de Abner Arroyo (GuiaJtag).
+// connect recibe solicitudes con TCK. Este módulo las ejecuta por Avalon-MM
+// con core_clk, tanto para una palabra como para un bloque de SDRAM.
 module jtag (
     input logic reset, core_clk,
     output wire ocupado,
@@ -14,82 +16,132 @@ module jtag (
     wire solicitud;
     wire [1:0] operacion;
     wire [31:0] valor;
-    (* preserve, altera_attribute = "-name SYNCHRONIZER_IDENTIFICATION \"FORCED IF ASYNCHRONOUS\"" *) logic solicitud_meta, solicitud_core;
-    (* preserve *) logic respuesta;
-    logic [31:0] dato;
-    logic fallo;
-    // Índice fijo dentro de la cadena virtual del dispositivo.
-    sld_virtual_jtag #(
-        .sld_auto_instance_index("NO"),
-        .sld_instance_index(0),
-        .sld_ir_width(2)
-    ) ip (
-        .tck(tck), .tdi(tdi), .tdo(tdo),
-        .ir_in(ir), .ir_out(2'b00),
+    // Al núcleo le basta con recibir el aviso de un bit. Cuando llega,
+    // los campos de la solicitud ya están listos en connect.
+    wire solicitud_core;
+    synchronizer #(.WIDTH(0)) sincronizar_solicitud (
+        .clk(core_clk), .reset(reset), .d_in(solicitud), .d_out(solicitud_core)
+    );
+    logic respuesta;
+    logic [31:0] dato_individual;
+    logic fallo_individual, fallo_bloque;
+    vJtag vjtag_inst (
+        .tck(tck), .tdi(tdi), .tdo(tdo), .ir_in(ir),
         .virtual_state_cdr(capturar), .virtual_state_sdr(desplazar),
         .virtual_state_udr(actualizar)
     );
+
+    wire bloque, bloque_leer;
+    wire [6:0] bloque_cantidad;
+    wire [5:0] buffer_addr;
+    wire buffer_we, buffer_re;
+    wire [31:0] buffer_wdata;
+    logic [31:0] lectura_tck, lectura_core;
 
     connect conexion (
         .tck(tck), .tdi(tdi), .ir(ir), .tdo(tdo),
         .capturar(capturar), .desplazar(desplazar), .actualizar(actualizar),
         .reset(reset),
-        .direccion(direccion), .solicitud(solicitud), .respuesta(respuesta), .fallo(fallo), .dato(dato),
-        .operacion(operacion), .valor(valor)
+        .direccion(direccion), .solicitud(solicitud), .respuesta(respuesta), .fallo_individual(fallo_individual), .dato_individual(dato_individual),
+        .fallo_bloque(fallo_bloque),
+        .operacion(operacion), .valor(valor), .bloque(bloque), .bloque_leer(bloque_leer), .bloque_cantidad(bloque_cantidad),
+        .buffer_addr(buffer_addr), .buffer_we(buffer_we), .buffer_re(buffer_re),
+        .buffer_wdata(buffer_wdata), .buffer_rdata(lectura_tck)
     );
 
-    typedef enum logic [1:0] {ESPERAR, ACCESO, CAPTURAR} estado_t;
+    typedef enum logic [1:0] {ESPERAR, PRECARGAR, ACCESO, CAPTURAR} estado_t;
     estado_t estado;
     logic [21:0] dir_core;
     logic [1:0] op_core;
     logic [31:0] valor_core;
+    logic bloque_core;
+    logic [6:0] cantidad_core;
+    logic [5:0] indice_core;
+    wire ultima = {1'b0, indice_core} + 7'd1 == cantidad_core;
+
+    // En una escritura, el lado JTAG llena el buffer y el núcleo lo lee.
+    // En una lectura, el núcleo lo llena y JTAG devuelve los datos a Tcl.
+    // La solicitud y la confirmación indican cuándo le toca a cada lado.
+    (* ramstyle = "no_rw_check" *) logic [31:0] buffer [0:63];
+    always @(posedge tck) begin
+        if (buffer_we) buffer[buffer_addr] <= buffer_wdata;
+        else if (buffer_re) lectura_tck <= buffer[buffer_addr];
+    end
+    always @(posedge core_clk) begin
+        if (!reset && bloque_core && estado == CAPTURAR)
+            buffer[indice_core] <= av_readdata;
+        else if (!reset && estado == PRECARGAR)
+            lectura_core <= buffer[indice_core];
+    end
+
+    // Al terminar la última palabra, o si hubo un error, se guarda el estado
+    // del bloque y se avisa al lado JTAG.
+    task automatic confirmar(input logic fallo, input logic [31:0] dato);
+        if (bloque_core) begin
+            fallo_bloque <= fallo;
+        end else begin
+            fallo_individual <= fallo;
+            dato_individual <= dato;
+        end
+        respuesta <= solicitud_core;
+        estado <= ESPERAR;
+    endtask
+
+    // ocupado se mantiene activo durante todo el bloque. Mientras esté activo,
+    // el módulo superior no permite que SW1 arranque Craft21.
     assign ocupado = solicitud_core != respuesta;
     assign av_address = dir_core;
-    assign av_writedata = valor_core;
+    assign av_writedata = bloque_core ? lectura_core : valor_core;
     assign av_read = !reset && estado == ACCESO && op_core == 1;
     assign av_write = !reset && estado == ACCESO && op_core == 2;
 
     always_ff @(posedge core_clk) begin
         if (reset) begin
-            solicitud_meta <= 0;
-            solicitud_core <= 0;
+            bloque_core <= 0;
             respuesta <= 0;
-            dato <= 0;
-            fallo <= 0;
+            dato_individual <= 0;
+            fallo_individual <= 0;
+            fallo_bloque <= 0;
             estado <= ESPERAR;
         end else begin
-            solicitud_meta <= solicitud;
-            solicitud_core <= solicitud_meta;
             case (estado)
                 ESPERAR: if (ocupado) begin
-                    dir_core <= direccion;
-                    op_core <= operacion;
+                    // Cada palabra del bloque pasa por SDRAM_DATA (0x1008C).
+                    // La interfaz SDRAM avanza su cursor al completar el acceso.
+                    dir_core <= bloque ? 22'h01008c : direccion;
+                    op_core <= bloque ? (bloque_leer ? 2'd1 : 2'd2) : operacion;
+                    bloque_core <= bloque;
+                    cantidad_core <= bloque_cantidad;
+                    indice_core <= 0;
                     valor_core <= valor;
-                    estado <= ACCESO;
+                    if (bloque && !bloque_leer)
+                        estado <= PRECARGAR;
+                    else
+                        estado <= ACCESO;
                 end
-                ACCESO: begin
-                    // El eco asimétrico identifica el orden de bits sin tocar Avalon.
-                    if (op_core == 0) begin
-                        fallo <= 0;
-                        dato <= valor_core ^ 32'hc42102a5;
-                        respuesta <= solicitud_core;
-                        estado <= ESPERAR;
-                    end else if (av_ocupado || op_core == 3 ||
-                        (!av_waitrequest && (av_param_error || op_core == 2))) begin
-                        fallo <= av_ocupado || av_param_error || op_core != 2;
-                        dato <= {31'b0, av_ocupado};
-                        respuesta <= solicitud_core;
-                        estado <= ESPERAR;
-                    end else if (!av_waitrequest) begin
-                        fallo <= 0;
+                // Se lee el buffer antes de presentar el dato a Avalon. La dirección
+                // y el dato se mantienen mientras waitrequest esté activo.
+                PRECARGAR: estado <= ACCESO;
+                ACCESO: if (op_core == 0)
+                    confirmar(0, valor_core ^ 32'hc42102a5);
+                else if (av_ocupado || op_core == 3)
+                    confirmar(1, {31'b0, av_ocupado});
+                else if (!av_waitrequest) begin
+                    if (av_param_error)
+                        confirmar(1, 0);
+                    else if (op_core == 1)
                         estado <= CAPTURAR;
-                    end
+                    else if (bloque_core && !ultima) begin
+                        indice_core <= indice_core + 1'b1;
+                        estado <= PRECARGAR;
+                    end else confirmar(0, 0);
                 end
-                CAPTURAR: begin
-                    dato <= av_readdata;
-                    respuesta <= solicitud_core;
-                    estado <= ESPERAR;
-                end
+                // Avalon entrega el dato registrado después del acceso de lectura.
+                // Aquí se guarda en el buffer o se publica como respuesta individual.
+                CAPTURAR: if (bloque_core && !ultima) begin
+                    indice_core <= indice_core + 1'b1;
+                    estado <= ACCESO;
+                end else confirmar(0, av_readdata);
                 default: estado <= ESPERAR;
             endcase
         end

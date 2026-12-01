@@ -1,4 +1,4 @@
-// Los comandos salen en el flanco de núcleo y la memoria los toma medio ciclo después.
+// El controlador atiende un acceso de 16 bits por vez y se encarga de refrescar.
 module sdram_controller #(
     parameter INIT_CYCLES = 1250,
     parameter REF_CYCLES = 40
@@ -22,20 +22,25 @@ module sdram_controller #(
         REFRESCAR, ACT, COLUMNA, RD1, RD2, RECUPERAR, FIN} estado_t;
     estado_t estado = ENCENDIDO;
     logic [$clog2(INIT_CYCLES+1)-1:0] encendido = 0;
-    logic [$clog2(REF_CYCLES+1)-1:0] REFRESCAR = 0;
+    logic [$clog2(REF_CYCLES+1)-1:0] contador_refresh = 0;
     logic [24:0] addr;
     logic [15:0] datos;
     logic [1:0] mascara;
     logic escritura;
     logic [1:0] dqm;
+    // La SDRAM usa el flanco opuesto al del núcleo. Así los comandos y los datos
+    // de escritura tienen medio ciclo para estabilizarse. En lectura, la SDRAM pone el dato en DQ.
     assign DRAM_CLK = ~clk;
     assign DRAM_CKE = estado != ENCENDIDO;
     assign DRAM_CS_N = 0;
     assign {DRAM_UDQM, DRAM_LDQM} = dqm;
     assign DRAM_DQ = estado == COLUMNA && escritura ? datos : 16'bz;
     assign initialized = estado >= LIBRE;
-    assign ready = estado == LIBRE && REFRESCAR < REF_CYCLES;
+    // Con ready en 1 se puede enviar una petición. done avisa cuando termina.
+    assign ready = estado == LIBRE && contador_refresh < REF_CYCLES;
 
+    // Entre comandos se envía NOP. Para acceder a un dato, ACT abre la fila
+    // y READ o WRITE indica la columna. A10 pide cerrar la fila al terminar.
     always_comb begin
         {DRAM_RAS_N, DRAM_CAS_N, DRAM_WE_N} = 3'b111;
         DRAM_ADDR = 0;
@@ -53,6 +58,8 @@ module sdram_controller #(
             end
             ACT: begin
                 {DRAM_RAS_N, DRAM_CAS_N, DRAM_WE_N} = 3'b011;
+                // La dirección por palabra se divide en banco [24:23],
+                // fila [22:10] y columna [9:0].
                 DRAM_BA = addr[24:23];
                 DRAM_ADDR = addr[22:10];
             end
@@ -60,18 +67,23 @@ module sdram_controller #(
                 {DRAM_RAS_N, DRAM_CAS_N, DRAM_WE_N} = {1'b1, 1'b0, !escritura};
                 DRAM_BA = addr[24:23];
                 DRAM_ADDR = {2'b0, 1'b1, addr[9:0]};
+                // Cada bit en 1 de DQM impide escribir el byte correspondiente.
                 dqm = escritura ? ~mascara : 2'b00;
             end
             default: ;
         endcase
     end
 
-    // SW0 no corta el reloj, el refresh ni un acceso físico ya emitido.
+    // Si se pulsa SW0, este controlador termina el acceso en curso y sigue refrescando.
     always_ff @(posedge clk) begin
         done <= 0;
-        if (estado == REFRESCAR || estado == REF2) REFRESCAR <= 0;
-        else if (initialized && REFRESCAR < REF_CYCLES) REFRESCAR <= REFRESCAR + 1'b1;
+        // Si toca refrescar mientras hay un acceso, se espera a que termine.
+        // El refresco se hace antes de aceptar otra petición.
+        if (estado == REFRESCAR || estado == REF2) contador_refresh <= 0;
+        else if (initialized && contador_refresh < REF_CYCLES) contador_refresh <= contador_refresh + 1'b1;
         case (estado)
+            // Tras la espera inicial se habilita CKE, se cierran los bancos,
+            // se emiten dos refrescos y se carga el registro de modo.
             ENCENDIDO: if (encendido == INIT_CYCLES-1) estado <= CKE_NOP;
                        else encendido <= encendido + 1'b1;
             CKE_NOP: estado <= PRE;
@@ -90,6 +102,8 @@ module sdram_controller #(
             REFRESCAR: estado <= LIBRE;
             ACT: estado <= COLUMNA;
             COLUMNA: if (escritura) estado <= RECUPERAR; else estado <= RD1;
+            // La SDRAM se configuró con latencia de dos ciclos. Se espera en
+            // RD1 y se toma el dato en RD2. Luego se deja tiempo para cerrar la fila.
             RD1: estado <= RD2;
             RD2: begin readdata <= DRAM_DQ; estado <= RECUPERAR; end
             RECUPERAR: estado <= FIN;

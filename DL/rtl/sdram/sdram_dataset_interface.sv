@@ -1,4 +1,5 @@
-// Apertura Avalon de carga y servidor de píxeles/etiquetas para LOADX.
+// Por Avalon se guarda y se relee MNIST. Cuando el acelerador ejecuta
+// LOADX, pide aquí los píxeles y las etiquetas que necesita.
 module sdram_dataset_interface (
     input logic clk, reset,
     input logic [2:0] registro,
@@ -22,13 +23,19 @@ module sdram_dataset_interface (
     localparam [2:0] ESTADO = 0, TAMANO = 1, DIRECCION = 2, DATOS = 3, COMMIT = 4;
     typedef enum logic [2:0] {LIBRE, BAJO, RESP_BAJO, ALTO, RESP_ALTO, RESP_BUS, PIXEL} estado_t;
     estado_t estado;
+    // El cursor marca dónde va el próximo acceso. escritos cuenta cuántos
+    // bytes se han cargado, incluso si se mueve el cursor para comprobarlos.
     logic [26:0] cursor, escritos;
+    // Los píxeles ocupan los primeros N × 784 bytes. Las N etiquetas van
+    // a continuación y la carga se completa hasta un múltiplo de cuatro.
     logic [25:0] etiquetas;
     wire [26:0] total = ({1'b0, etiquetas} + {11'd0, imagenes} + 27'd3) & ~27'd3;
     logic [31:0] datos_bus;
     logic escritura, cache_valida;
     logic [24:0] cache_addr;
     logic [15:0] cache_dato;
+    // Se guarda la última palabra leída para poder usar sus dos bytes.
+    // Una dirección par pide el byte bajo. Una impar pide el alto.
     wire [25:0] byte_motor = lb_req ? etiquetas + {10'd0, lb_addr} : px_addr;
     wire hit = cache_valida && cache_addr == byte_motor[25:1];
     wire [7:0] byte_cache = byte_motor[0] ? cache_dato[15:8] : cache_dato[7:0];
@@ -38,12 +45,16 @@ module sdram_dataset_interface (
 
     wire direccion_valida =
         wdata <= 32'h03fffffc && wdata[1:0] == 2'b00;
+    // Sin tamaño declarado se permiten escrituras directas para pruebas.
+    // Durante la carga, cada escritura debe seguir a la anterior.
     wire datos_validos =
         cursor < 27'h4000000 &&
         mem_initialized &&
         (!escribir ||
          (!dataset_valido &&
           (imagenes == 0 || (cursor == escritos && cursor < total))));
+    // Antes de pedir el commit, Tcl compara lo leído con el archivo original.
+    // El RTL comprueba que se haya escrito la cantidad de bytes anunciada.
     wire commit_valido =
         mem_initialized && imagenes != 0 && escritos == total && wdata == 1;
 
@@ -58,6 +69,8 @@ module sdram_dataset_interface (
          registro == ESTADO || registro > COMMIT);
     assign error = error_lectura || error_escritura;
 
+    // Un acceso a DATOS ocupa dos transferencias de 16 bits. Avalon espera
+    // hasta que ambas terminen. Los registros de control son locales.
     wire acceso_bus = (leer || escribir) && registro == DATOS && !error;
     assign espera = acceso_bus && estado != RESP_BUS;
     wire pedir_pixel = estado == LIBRE && dataset_valido && (px_req || lb_req) && !hit;
@@ -69,6 +82,8 @@ module sdram_dataset_interface (
         estado == ALTO ? datos_bus[31:16] : datos_bus[15:0];
 
     always_ff @(posedge clk) begin
+        // SW0 descarta la configuración y la caché. El controlador físico
+        // sigue refrescando la memoria.
         if (reset) begin
             estado <= LIBRE;
             cursor <= 0;
@@ -113,6 +128,8 @@ module sdram_dataset_interface (
                     cache_valida <= 0;
                     estado <= PIXEL;
                 end
+                // Se transfiere primero la mitad baja. Con mem_ready se puede
+                // pedir el acceso y con mem_done se sabe que ya terminó.
                 BAJO: if (mem_ready) estado <= RESP_BAJO;
                 RESP_BAJO: if (mem_done) begin
                     if (!escritura) datos_bus[15:0] <= mem_rdata;
@@ -123,6 +140,8 @@ module sdram_dataset_interface (
                     if (!escritura) datos_bus[31:16] <= mem_rdata;
                     estado <= RESP_BUS;
                 end
+                // Al completar la palabra de 32 bits, el cursor avanza cuatro bytes
+                // para dejar listo el siguiente acceso.
                 RESP_BUS: begin
                     cursor <= cursor + 27'd4;
                     if (escritura && imagenes != 0) escritos <= escritos + 27'd4;
