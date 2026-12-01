@@ -35,6 +35,7 @@
 // SIMULACION: nada de esto esta sintetizado [VERIFICAR].
 // ============================================================
 module dl_avalon #(
+    parameter VARIABLE_DATASET = 0,
     parameter L        = 32,
     parameter INIT_LANES = 0,       // Precarga W, b y LFSR desde archivos por lane.
     parameter FW       = 20,
@@ -49,9 +50,14 @@ module dl_avalon #(
     input  logic        avs_write,
     input  logic [31:0] avs_writedata,
     output logic [31:0] avs_readdata,
-    output logic        avs_waitrequest,
+    output wire         avs_waitrequest,
+    output wire avs_param_error,
+    output wire [191:0] ciclos_fases,
+    output wire motor_ocupado,
 
     // ---- dataset (hacia el adaptador de ROM M10K / SDRAM) ----
+    input logic dataset_dato_valido,
+    output wire px_req, lb_req,
     output logic [25:0] px_addr,
     input  logic [7:0]  px_data,
     output logic [15:0] lb_addr,
@@ -74,18 +80,19 @@ module dl_avalon #(
     logic [9:0]  ld_col_q;
     logic [31:0] ld_data_q;
     wire         m_busy, m_done;
-    wire  [47:0] ep_e2;
+    wire  [51:0] ep_e2;
     wire  [15:0] ep_hits;
     wire  [31:0] cyc_ldx, cyc_fwd, cyc_del, cyc_bwd, cyc_upd;
     logic [21:0] rd_addr, ld_addr;
     wire  [31:0] hr_data;
 
-    motor_dl #(.L(L), .INIT_LANES(INIT_LANES), .FW(FW), .LUT_FILE(LUT_FILE)) u_motor (
+    motor_dl #(.VARIABLE_DATASET(VARIABLE_DATASET), .L(L), .INIT_LANES(INIT_LANES), .FW(FW), .LUT_FILE(LUT_FILE)) u_motor (
         .clk(clk), .rst(rst),
         .cmd_valid(cmd_valid_r), .cmd_op(cmd_op_r), .cmd_lay(cmd_lay_r), .cmd_arg(cmd_arg_r),
         .busy(m_busy), .done(m_done),
         .ld_we(ld_we_q), .ld_kind(ld_kind_q), .ld_lay(ld_lay_q), .ld_row(ld_row_q),
         .ld_col(ld_col_q), .ld_data(ld_data_q),
+        .dataset_dato_valido(dataset_dato_valido), .px_req(px_req), .lb_req(lb_req),
         .px_addr(px_addr), .px_data(px_data), .lb_addr(lb_addr), .lb_data(lb_data),
         .ep_e2(ep_e2), .ep_hits(ep_hits),
         .cyc_ldx(cyc_ldx), .cyc_fwd(cyc_fwd), .cyc_del(cyc_del), .cyc_bwd(cyc_bwd), .cyc_upd(cyc_upd),
@@ -99,8 +106,10 @@ module dl_avalon #(
     logic [15:0] arg_reg;
     logic [31:0] cmd_word;
     logic [31:0] cyc_busy;
+    assign ciclos_fases = {cyc_upd, cyc_bwd, cyc_del, cyc_fwd, cyc_ldx, cyc_busy};
     logic        rd_ok, rd_v1;         // dato de RD_DATA listo (2 ciclos tras cambiar RD_ADDR)
     wire         busy_eff = m_busy | pend;
+    assign motor_ocupado = busy_eff;
     wire         done_eff = m_done & ~pend;
 
     // numero de columnas por capa (para el autoincremento)
@@ -120,10 +129,30 @@ module dl_avalon #(
         endcase
     endfunction
 
+    function automatic param_valido(input [21:0] a);
+        logic [8:0] filas;
+        case (a[19:18])
+            1: filas = 128;
+            2: filas = 64;
+            3: filas = 10;
+            default: filas = 0;
+        endcase
+        return {1'b0, a[17:10]} < filas &&
+               (a[21:20] == 0 ? a[9:0] < f_ni(a[19:18]) : a[9:0] == 0);
+    endfunction
+
+    wire ld_invalido = busy_eff || !param_valido(ld_addr) || ld_addr[21:20] == 3;
+    wire rd_invalido = busy_eff || !param_valido(rd_addr);
+    wire addr_invalida = avs_writedata[31:22] != 0 || !param_valido(avs_writedata[21:0]);
+    assign avs_param_error = (avs_read && avs_address == A_RDDATA && rd_invalido) ||
+        (avs_write && ((avs_address == A_RDADDR && addr_invalida) ||
+                       (avs_address == A_LDADDR && (addr_invalida || avs_writedata[21:20] == 3)) ||
+                       (avs_address == A_LDDATA && ld_invalido)));
+
     wire rd_sel  = (avs_address == A_RDDATA);
-    assign avs_waitrequest = avs_read && rd_sel && !rd_ok && !busy_eff;
+    assign avs_waitrequest = avs_read && rd_sel && !rd_ok && !rd_invalido;
     wire rd_acc  = avs_read && rd_sel && !avs_waitrequest;
-    wire rd_upd  = (avs_write && avs_address == A_RDADDR) || (rd_acc && !busy_eff);
+    wire rd_upd  = (avs_write && avs_address == A_RDADDR) || (rd_acc && !rd_invalido);
 
     // siguiente direccion tras una carga o lectura
     function automatic [21:0] f_inc(input [21:0] a);
@@ -151,7 +180,7 @@ module dl_avalon #(
             if (rd_upd) begin rd_ok <= 1'b0; rd_v1 <= 1'b1; end
             else begin rd_v1 <= 1'b0; if (rd_v1) rd_ok <= 1'b1; end
 
-            if (avs_write) begin
+            if (avs_write && !avs_waitrequest) begin
                 case (avs_address)
                     A_CMD: begin
                         cmd_word <= avs_writedata;
@@ -168,9 +197,12 @@ module dl_avalon #(
                     end
                     A_ARG:    arg_reg <= avs_writedata[15:0];
                     A_STATUS: if (avs_writedata[2]) err <= 1'b0;                        // W1C
-                    A_LDADDR: ld_addr <= avs_writedata[21:0];
+                    A_LDADDR: begin
+                        if (avs_param_error) err <= 1'b1;
+                        ld_addr <= avs_param_error ? 22'd0 : avs_writedata[21:0];
+                    end
                     A_LDDATA: begin
-                        if (busy_eff || ld_addr[21:20] == 2'd3) err <= 1'b1;
+                        if (ld_invalido) err <= 1'b1;
                         else begin
                             ld_we_q <= 1'b1;
                             ld_kind_q <= ld_addr[21:20];  ld_lay_q <= ld_addr[19:18];
@@ -179,12 +211,15 @@ module dl_avalon #(
                             ld_addr   <= f_inc(ld_addr);
                         end
                     end
-                    A_RDADDR: rd_addr <= avs_writedata[21:0];
+                    A_RDADDR: begin
+                        if (avs_param_error) err <= 1'b1;
+                        rd_addr <= avs_param_error ? 22'd0 : avs_writedata[21:0];
+                    end
                     default: ;
                 endcase
             end
             if (rd_acc) begin
-                if (busy_eff) err <= 1'b1;
+                if (rd_invalido) err <= 1'b1;
                 else          rd_addr <= f_inc(rd_addr);
             end
         end
@@ -205,12 +240,12 @@ module dl_avalon #(
                 A_CYC_BWD:  avs_readdata <= cyc_bwd;
                 A_CYC_UPD:  avs_readdata <= cyc_upd;
                 A_E2LO:     avs_readdata <= ep_e2[31:0];
-                A_E2HI:     avs_readdata <= {16'b0, ep_e2[47:32]};
+                A_E2HI:     avs_readdata <= {12'b0, ep_e2[51:32]};
                 A_HITS:     avs_readdata <= {16'b0, ep_hits};
                 A_CFG:      avs_readdata <= {8'b0, FW[7:0], L[15:0]};
                 A_LDADDR:   avs_readdata <= {10'b0, ld_addr};
                 A_RDADDR:   avs_readdata <= {10'b0, rd_addr};
-                A_RDDATA:   avs_readdata <= busy_eff ? 32'hBAD0_BAD0 : hr_data;
+                A_RDDATA:   avs_readdata <= rd_invalido ? 32'hBAD0_BAD0 : hr_data;
                 default:    avs_readdata <= 32'd0;
             endcase
         end

@@ -1,5 +1,6 @@
 module memory #(
     parameter ENABLE_MMIO = 0,
+    parameter TRAIN_CONFIG = 0,
     parameter RAM_ADDR_WIDTH = 16
 )(
     input logic clk, reset,
@@ -19,7 +20,10 @@ module memory #(
     output logic [31:0] av_writedata,
     input logic [31:0] av_readdata,
     input logic av_waitrequest,
-    output logic local_store
+    output logic local_store,
+    input logic historial_leer,
+    input logic [31:0] historial_addr,
+    output wire [31:0] historial_data
 );
     localparam logic [31:0] MMIO_BASE = 32'h0001_0000;
     logic mmio_selected, mmio_word, mapped_word, aligned_word, ram_word;
@@ -30,14 +34,15 @@ module memory #(
     // Selecciona la ventana con la dirección completa, antes de indexar.
     assign mmio_selected = ENABLE_MMIO && (alu_result[31:7] == MMIO_BASE[31:7]);
     assign word_index = alu_result[6:2];
-    // dl_avalon define registros en 00–0D y 10–13.
+    // 14–17 pertenecen a la configuración del top integrado.
     assign mapped_word = (word_index <= 5'h0d) ||
-                         (word_index >= 5'h10 && word_index <= 5'h13);
+                         (word_index >= 5'h10 && word_index <= 5'h13) ||
+                         (TRAIN_CONFIG && word_index >= 5'h14 && word_index <= 5'h1a);
     assign aligned_word = alu_result[1:0] == 2'b00;
     assign mmio_word = mmio_selected && mapped_word && aligned_word;
     assign ram_word = !mmio_selected && aligned_word;
 
-    // La carga ocupa MEM hasta que los bancos registran su salida.
+    // La carga ocupa MEM hasta que la RAM registra su salida.
     assign ram_request = !reset && ram_word && result_src == 2'b01 && !ram_response;
     assign local_store = !reset && ram_word && we_mem;
     assign stall_mem = ram_request || avalon_stall;
@@ -49,10 +54,14 @@ module memory #(
             ram_response <= ram_request;
     end
 
+    // La lectura JTAG reutiliza el puerto síncrono tras FINISHED.
+    wire historial = TRAIN_CONFIG && historial_leer;
+    assign historial_data = ram_data;
+
     data_ram #(.ADDR_WIDTH(RAM_ADDR_WIDTH)) Ram(
         .clk(clk),
-        .re_mem(ram_request), .we_mem(local_store),
-        .addr(alu_result),
+        .re_mem(historial || ram_request), .we_mem(local_store && !historial),
+        .addr(historial ? historial_addr : alu_result),
         .wdata(rd2),
         .rdata(ram_data)
     );

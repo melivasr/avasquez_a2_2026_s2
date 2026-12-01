@@ -51,9 +51,14 @@ module tb_data_ram #(parameter RAM_ADDR_WIDTH = 16);
     endtask
 
     initial begin
+        #1;
+        dut.Ram.mem[0] = 32'h44332211;
+        dut.Ram.mem[1] = 32'b0;
+        dut.Ram.mem[(CAPACITY / 4) - 1] = 32'hddccbbaa;
+
         @(negedge clk);
         reset = 0;
-        // La imagen de arranque carga la primera y la última palabra. Los huecos quedan en cero.
+        // Inicializa los datos usados por esta prueba, independientemente de la precarga.
         probar_lectura(0, 32'h44332211, 1'b1);
         probar_lectura(ULTIMA_PALABRA, 32'hddccbbaa, 1'b1);
         probar_lectura(4, 0, 1'b1);

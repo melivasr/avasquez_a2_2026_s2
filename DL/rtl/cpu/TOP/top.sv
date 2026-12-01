@@ -1,5 +1,6 @@
 module top #(
     parameter ENABLE_MMIO = 0,
+    parameter TRAIN_CONFIG = 0,
     parameter RAM_ADDR_WIDTH = 16
 )(
     input logic clk,
@@ -9,8 +10,9 @@ module top #(
     output logic [31:0] av_writedata,
     input logic [31:0] av_readdata,
     input logic av_waitrequest,
-    output logic local_store,
-    output logic [31:0] local_addr, local_wdata
+    input logic historial_leer,
+    input logic [31:0] historial_addr,
+    output wire [31:0] historial_data
 );
 
 // ==========================================================
@@ -101,8 +103,7 @@ logic [4:0] rdWB;
 logic we_reg_wb;
 logic stall_mem;
 logic redirectEX, control_pending;
-assign local_addr = alu_resultMEM;
-assign local_wdata = rd2MEM;
+logic local_store;
 logic wb_retired, wb_commit;
 
 // Mientras MEM espera, EX conserva la rama y WB mantiene disponible
@@ -316,7 +317,7 @@ ex_mem_pipe ex_mem(
 // ==========================================================
 
 memory #(
-    .ENABLE_MMIO(ENABLE_MMIO), .RAM_ADDR_WIDTH(RAM_ADDR_WIDTH)
+    .ENABLE_MMIO(ENABLE_MMIO), .TRAIN_CONFIG(TRAIN_CONFIG), .RAM_ADDR_WIDTH(RAM_ADDR_WIDTH)
 ) Memory(
     .clk(clk),
     .reset(reset),
@@ -335,6 +336,7 @@ memory #(
     .we_reg_MEM_hz(we_reg_mem),
     .ex_mem(ex_mem_hz),
     .stall_mem(stall_mem), .local_store(local_store),
+    .historial_leer(historial_leer), .historial_addr(historial_addr), .historial_data(historial_data),
     .av_address(av_address), .av_read(av_read), .av_write(av_write),
     .av_writedata(av_writedata), .av_readdata(av_readdata),
     .av_waitrequest(av_waitrequest)
