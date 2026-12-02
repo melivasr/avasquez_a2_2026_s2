@@ -1,0 +1,2 @@
+campana,modelo,config_id,experimento,imagenes_por_epoca,epocas,repeticion,inicio_utc,unidades_paralelas,muestras_procesadas,tiempo_total_ms,throughput_img_s,latencia_ms,mse,accuracy_pct,ciclos_totales,ciclos_por_imagen
+A-20261202T034817510582Z,sequential,03d0e50490989d04738d6ef85d96a6005db92d50b2087739c9b0ee33a18300de,A,10000,30,1,2026-12-02T03:48:17.541182+00:00,1,300000,111610.425,2687.920953620596,0.37203475,0.0079916562097095863,95.320000000000007,,

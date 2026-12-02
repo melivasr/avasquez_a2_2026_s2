@@ -1,0 +1,87 @@
+{
+  "campana": "B-20261202T122444319959Z",
+  "experimento": "B",
+  "modelo": "gpu",
+  "completa": false,
+  "validacion": false,
+  "imagenes": [
+    100,
+    500,
+    1000,
+    2500,
+    5000,
+    10000,
+    20000,
+    30000,
+    60000
+  ],
+  "epocas": 5,
+  "repeticiones": 20,
+  "checkpoints": [
+    1,
+    5,
+    10,
+    15,
+    20,
+    25,
+    30
+  ],
+  "commit": "efe59243c6239c55338c767003c8bd94321149eb",
+  "working_tree": [
+    " M DL/docu/DOCUMENTACION.md",
+    "?? DL/Acelerador_DL_DLP_contexto.md",
+    "?? DL/CPU_Craft21_contexto.md",
+    "?? DL/DE1_SoC_SDRAM_integracion_contexto.md",
+    "?? DL/ISSI_SDRAM_datasheet_contexto.md",
+    "?? DL/Proyecto_Grupal2_DLP_contexto.md",
+    "?? DL/SDRAM_CONTROL_4PORT_contexto.md",
+    "?? DL/defensa/README.md",
+    "?? DL/docu/ESTADO_ACTUAL.md",
+    "?? DL/docu/INTEGRACION_FPGA.md",
+    "?? DL/docu/SDRAM_DATASET.md",
+    "?? DL/gpu/README.md",
+    "?? DL/rtl_dl_contexto.md"
+  ],
+  "hardware_host": {
+    "system": "Linux",
+    "node": "meliubuntu",
+    "release": "6.17.0-41-generic",
+    "version": "#41-Ubuntu SMP PREEMPT_DYNAMIC Sat Jun 20 18:01:40 UTC 2026",
+    "machine": "x86_64",
+    "processor": "",
+    "model name": "Intel(R) Core(TM) Ultra 7 256V",
+    "cpu MHz": "2179.943"
+  },
+  "compilacion": "g++  -std=c++17 -O2 -Wall -Wextra -I/usr/include/eigen3 -I../src  gpu_main.cpp ../src/lector.cpp -o /tmp/tmpifvqhxo0/mlp_gpu  -lOpenCL",
+  "dataset": {
+    "train-images-idx3-ubyte": "ba891046e6505d7aadcbbe25680a0738ad16aec93bde7f9b65e87a2fc25776db",
+    "train-labels-idx1-ubyte": "65a50cbbf4e906d70832878ad85ccda5333a97f0f4c3dd2ef09a8a9eef7101c5"
+  },
+  "precarga": {
+    "W1": "a7fd12dc95e1e78472005493e1014f580c3e6caeb0c213d42e10306784ba6870",
+    "b1": "bfb9e4091195425367d8f54bddaffb5b84b187988932553ff55e358cfce22d15",
+    "lf1": "cee5bde3ab9eae30367a04c8dd3fad2aded30a71a1ddd201f3d5da998b4c0aff",
+    "W2": "4bb60f8c68b03a2ea9dc598d0263a512be3b7e5851e40238eb8d6531453de596",
+    "b2": "7e6bc7e1a57d28e5f4416c768ea54d0377eb45c157dea2e5f5dec5520716b3e4",
+    "lf2": "c7ffae3e05eedede38f95570765a9b9246e9377696e633242668015c62a88aba",
+    "W3": "1f64d5c1a381fd9f095dbd580b36cb107365a96f64ed0fc43e64b5b67b4da6f8",
+    "b3": "008b49be51f4331a1236915733d0e1d8fe84a494965f41c7792afa6a52363484",
+    "lf3": "97eb0af7a0225a555b8f50f004c61cf771c04aed44d8b6c6d10c5757ed64e8cb"
+  },
+  "seed": 1,
+  "learning_rate": 0.1,
+  "orden": "primeras N imágenes, orden IDX",
+  "topologia": [
+    784,
+    128,
+    64,
+    10
+  ],
+  "gpu_sha256": "7b9aefb393a0cf6b453d801dbcb3c6c923e148e399c09d6bf0d038343b019d11",
+  "gpu_configuracion": "local=128, grupo=100",
+  "calentamiento": {
+    "corridas": 1,
+    "imagenes": 100,
+    "epocas": 2
+  }
+}
