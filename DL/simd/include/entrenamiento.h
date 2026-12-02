@@ -2,6 +2,7 @@
 #define ENTRENAMIENTO_H
 
 #include <Eigen/Dense>
+#include <chrono>
 #include <vector>
 #include "mnist.h"
 
@@ -14,9 +15,13 @@ struct Red {
 // Crea la red con sus valores iniciales
 Red crear_red();
 
-// Entrena "epochs" epocas sobre "muestras" e imprime MSE y accuracy por
-// epoca. Si conteo_clases no es nulo, cuenta las clases en la epoca 0.
+struct MedicionEpoca {
+    double ms, mse, accuracy;
+};
+
+// Guarda MSE, accuracy y tiempo por época. En modo evaluación no actualiza pesos.
 void entrenar(Red& red, const std::vector<Sample>& muestras, int epochs, 
-    double learning_rate, int conteo_clases[10]);
+    double learning_rate, int conteo_clases[10], std::vector<MedicionEpoca>& historial,
+    std::chrono::steady_clock::time_point inicio, bool evaluar);
 
 #endif
