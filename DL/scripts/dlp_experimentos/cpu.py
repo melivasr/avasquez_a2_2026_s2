@@ -9,6 +9,7 @@ from pathlib import Path
 from .comun import (RESULTS, SIMD, SRC, WARMUP_EPOCHS, WARMUP_IMAGES, event, read_csv, run,
                     save_meta, sha, warmup_metadata, warmup_runs, write_csv)
 from .estadistica import groups
+from .memoria import imc_events, imc_run, system_memory, write_rate_summary
 
 FP64_EVENTS = {
     "fp_arith_ops_retired.scalar_double": ("fp64_escalar", 1),
@@ -67,6 +68,36 @@ def add_fp64_metrics(measured):
     if flops:
         measured["fraccion_vectorizada_pct"] = 100*(flops-measured["fp64_escalar"])/flops
     return measured
+
+
+def cpu_analytical(row, topology, model):
+    """Modelo de accesos a arreglos FP64 del entrenamiento sin caché ni temporales de Eigen."""
+    inputs, h1, h2, outputs = topology
+    first = inputs * h1
+    later = h1 * h2 + h2 * outputs
+    weights = first + later
+    hidden = h1 + h2
+    activations = hidden + outputs
+    image_count = int(row["imagenes_por_epoca"]) * int(row["epocas"])
+    # Cada reducción de n términos cuesta n productos y n - 1 sumas.
+    flops = image_count * (2 * weights + 2 * activations + 10 * outputs + 1
+                           + 5 * later + 4 * hidden + 3 * first)
+    if model == "simd":
+        # La entrada de cada columna se difunde en AVX2. z se guarda entre columnas.
+        forward_reads = 2 * weights + activations + inputs + hidden
+        forward_writes = weights + activations
+        update_reads = 4 * later + 5 * hidden + 2 * first + inputs
+    else:
+        forward_reads = 2 * weights + activations
+        forward_writes = activations
+        update_reads = 5 * later + 4 * hidden + 3 * first
+    reads = 8 * image_count * (forward_reads + 10 * outputs + update_reads)
+    writes = 8 * image_count * (forward_writes + 2 * outputs + weights + 2 * hidden)
+    return {"precision": "FP64", "nivel_memoria": "arreglos lógicos CPU",
+            "metodo_medicion": "análisis del código, sin exp ni diagnósticos por época",
+            "operaciones_fp_estimadas": flops, "bytes_lectura_logicos": reads,
+            "bytes_escritura_logicos": writes, "bytes_memoria_logicos": reads + writes,
+            "intensidad_logica_flop_byte": flops / (reads + writes)}
 
 
 def profile_cpu(args, build):
@@ -145,23 +176,51 @@ def profile_cpu(args, build):
     for _ in warmup_runs(args.warmup, model):
         warm_env = {**env_run, "DL_SAMPLES": str(WARMUP_IMAGES)}
         run(["taskset","-c",str(cpu),str(executable),str(WARMUP_EPOCHS)], cpu_dir, env=warm_env)
+    memory_events = imc_events(folder, cpu_dir, env) if args.perf_imc else []
     measured = []
+    analytical = []
     for config in groups(read_csv(campaign/"benchmark.csv")).values():
         row = config[0]
         images, epochs = row["imagenes_por_epoca"], row["epocas"]
         env_run["DL_SAMPLES"] = images
         for repetition in range(1,args.repetitions+1):
-            raw = folder/f"{images}-{epochs}-{repetition}.csv"
-            run([*command,"-o",str(raw),"--",str(executable),epochs], cpu_dir, env=env_run)
+            stem = f"{images}-{epochs}-{repetition}"
+            raw = folder/f"{stem}.csv"
+            history = folder/f"{stem}-training.csv"
+            print(f"Perfil {model} | {images} × {epochs} | repetición {repetition}", flush=True)
+            sample_env = {**env_run, "DL_TRAINING_CSV": str(history)}
+            if repetition == 1:
+                sample_env["DL_PARAMS"] = str(folder/f"{images}-{epochs}-final.bin")
+            sample = [*command,"-o",str(raw),"--",str(executable),epochs]
+            memory = {}
+            if memory_events:
+                output, capture = imc_run(sample, cpu_dir, sample_env, folder/f"{stem}-imc.csv", memory_events)
+            else:
+                output = run(sample, cpu_dir, env=sample_env)
+            (folder/f"{stem}.log").write_text(output)
             counters = perf_counts(raw)
             if args.perf_fp64:
                 add_fp64_metrics(counters)
-            measured.append({**{k:row[k] for k in ("campana","modelo","config_id","imagenes_por_epoca","epocas")},
-                             "repeticion_perfil":repetition,"cpu":cpu,"pmu":pmu,"alcance":"proceso",
-                             **counters})
+            if memory_events:
+                memory = system_memory(capture, counters.get("operaciones_fp64_perf"), memory_events)
+            elif args.perf_fp64:
+                memory = {"intervalo_s": counters["duracion_perf_ns"]/1e9,
+                          "operaciones_fp": counters["operaciones_fp64_perf"],
+                          "estado_medicion": "IMC desactivado"}
+            measure_ms = int(event(output, r"^Tiempo total: (\d+) us")[0])/1000
+            config_row = {k:row[k] for k in ("campana","modelo","config_id","imagenes_por_epoca","epocas")}
+            config_row["repeticion_perfil"] = repetition
+            if meta.get("topologia"):
+                analytical.append({**config_row, **cpu_analytical(row, meta["topologia"], model)})
+            measured.append({**config_row,"cpu":cpu,"pmu":pmu,"alcance":"proceso",
+                             "tiempo_entrenamiento_perfil_ms":measure_ms, **counters, **memory,
+                             "precision":"FP64", "fuente_fp":"perf FP64 del proceso" if args.perf_fp64 else None})
     save_meta(folder,{"campana":meta["campana"],"perf":run(["perf","--version"]).strip(),
                       "cpu":cpu,"pmu":pmu,"eventos":events,"ejecutable_sha256":sha(executable),
                       "alcance":"proceso completo, incluye preparación y salida",
                       "calentamiento":warmup_metadata(args.warmup), "completa":True})
+    write_csv(folder/"analitico.csv", analytical)
+    write_rate_summary(folder/"resumen_analitico.csv", analytical)
+    write_rate_summary(folder/"resumen_metricas.csv", measured)
     write_csv(folder/"profiling.csv",measured)
     print(folder)

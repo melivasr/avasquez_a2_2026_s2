@@ -21,10 +21,13 @@ module tb_de1_soc_craft21 #(parameter RAM_ADDR_WIDTH = 11, MAX_DATASET = 10, EXT
     if (EXTERNA) begin : modelo_sdram
         logic [12:0] fila [0:3];
         logic [15:0] memoria [0:392*MAX_DATASET+MAX_DATASET+1];
-        logic [15:0] dato_leido;
-        logic [1:0] latencia = 0;
+        int unsigned bloque_leido;
+        int unsigned latencia = 0;
         int unsigned direccion;
-        assign dq = latencia == 1 ? dato_leido : 16'bz;
+        wire [24:0] palabra_leida = 25'(bloque_leido + (9 - latencia));
+        assign dq = (latencia >= 2 && latencia <= 9) ?
+            memoria[palabra_leida >= 25'h1fffffe ? 393*MAX_DATASET + int'(palabra_leida[0]) :
+                    int'(palabra_leida)] : 16'bz;
         always @(posedge dclk) begin
             if (latencia != 0) latencia <= latencia - 1'b1;
             if (cke && !cs) begin
@@ -32,6 +35,8 @@ module tb_de1_soc_craft21 #(parameter RAM_ADDR_WIDTH = 11, MAX_DATASET = 10, EXT
                 if (direccion >= 32'h01fffffe)
                     direccion = 393*MAX_DATASET + int'(direccion[0]);
                 case ({ras, cas, we})
+                    3'b000: if (direccion_sdram !== 13'h223)
+                        $fatal(1, "Modo SDRAM distinto de CAS 2, ráfaga 8 y escritura individual");
                     3'b011: fila[ba] <= direccion_sdram;
                     3'b100: begin
                         if (dut.system_dut.dataset_valido)
@@ -39,8 +44,9 @@ module tb_de1_soc_craft21 #(parameter RAM_ADDR_WIDTH = 11, MAX_DATASET = 10, EXT
                         memoria[direccion] = dq;
                     end
                     3'b101: begin
-                        dato_leido <= memoria[direccion];
-                        latencia <= 3;
+                        if (direccion_sdram[2:0] != 0) $fatal(1, "Ráfaga desalineada");
+                        bloque_leido <= {7'd0, ba, fila[ba], direccion_sdram[9:0]};
+                        latencia <= 10;
                     end
                     default: ;
                 endcase
@@ -427,7 +433,8 @@ module tb_de1_soc_craft21 #(parameter RAM_ADDR_WIDTH = 11, MAX_DATASET = 10, EXT
                 datos[i] = dato;
             end
             if (datos[3] !== 32'(7574*imagenes+1) + datos[4] ||
-                (EXTERNA ? datos[4] <= 32'(787*imagenes) : datos[4] !== 32'(787*imagenes)) ||
+                (EXTERNA ? (datos[4] <= 32'(787*imagenes) || datos[4] >= 32'(2000*imagenes)) :
+                           datos[4] !== 32'(787*imagenes)) ||
                 datos[5] !== 32'(3714*imagenes) || datos[6] !== 32'(16*imagenes) ||
                 datos[7] !== 32'(340*imagenes) || datos[8] !== 32'(3494*imagenes) ||
                 datos[9] < datos[3])

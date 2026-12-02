@@ -101,6 +101,11 @@ def fpga(images, epochs, prefix, folder, hz, timeout, final=None):
     communication = [transfer("restauracion", 109588*4, float(restore_s)),
                      transfer("restauracion_y_configuracion", None, float(config_s)),
                      transfer("recuperacion_historial", int(size), float(elapsed))]
+    if final is not None:
+        elapsed, words = event(output, r"Recuperación JTAG: ([\d.]+) s \((\d+) palabras\)")
+        if final.stat().st_size != int(words)*4:
+            raise ValueError("El archivo de parámetros FPGA quedó incompleto")
+        communication.append(transfer("recuperacion_parametros", int(words)*4, float(elapsed)))
     return history, 1000*total/hz, lanes, profile, communication, output
 
 

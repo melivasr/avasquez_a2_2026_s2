@@ -26,6 +26,7 @@ module craft21_dl_top #(
     output logic [2:0] error_code,
     input wire mem_ready, mem_done, mem_initialized,
     input wire [15:0] mem_rdata,
+    input wire [127:0] mem_burst,
     output wire mem_req, mem_write,
     output wire [24:0] mem_addr,
     output wire [15:0] mem_wdata
@@ -176,7 +177,7 @@ module craft21_dl_top #(
             .px_req(px_req), .lb_req(lb_req), .px_addr(px_addr), .lb_addr(lb_addr),
             .px_data(px_data), .lb_data(lb_data), .dataset_dato_valido(dataset_dato_valido),
             .mem_ready(mem_ready), .mem_done(mem_done), .mem_initialized(mem_initialized),
-            .mem_rdata(mem_rdata), .mem_req(mem_req), .mem_write(mem_write),
+            .mem_rdata(mem_rdata), .mem_burst(mem_burst), .mem_req(mem_req), .mem_write(mem_write),
             .mem_addr(mem_addr), .mem_wdata(mem_wdata)
         );
     end else begin : dataset_rom

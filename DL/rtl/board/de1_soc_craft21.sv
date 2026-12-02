@@ -2,7 +2,7 @@
 module de1_soc_craft21 #(
     parameter USE_SDRAM = 1,
     parameter RAM_ADDR_WIDTH = 11,
-    parameter SW_CLK_HZ = 6_250_000,
+    parameter SW_CLK_HZ = 10_000_000,
     parameter SW_DEBOUNCE_MS = 20
 )(
     input logic CLOCK_50,
@@ -14,12 +14,15 @@ module de1_soc_craft21 #(
     output wire DRAM_LDQM, DRAM_UDQM,
     inout wire [15:0] DRAM_DQ
 );
-    // Reloj de núcleo de 6.25 MHz. El CPU, Avalon y el acelerador
-    // comparten el mismo reloj.
-    logic [2:0] core_div = 3'b0;
-    always @(posedge CLOCK_50)
-        core_div <= core_div + 3'd1;
-    wire core_clk = core_div[2];
+    // CLOCK_50 / 5. El reloj registrado tiene 40 ns alto y 60 ns bajo.
+    logic [2:0] core_div = 0;
+    logic core_clk = 0;
+    always @(posedge CLOCK_50) begin
+        if (core_div == 4) core_div <= 0;
+        else core_div <= core_div + 1'b1;
+        if (core_div == 0) core_clk <= 1;
+        if (core_div == 2) core_clk <= 0;
+    end
 
     logic [1:0] reset_sync = 2'b11;
     wire reset = reset_sync[1];
@@ -57,19 +60,20 @@ module de1_soc_craft21 #(
     wire mem_ready, mem_done, mem_initialized, mem_req, mem_write;
     wire [24:0] mem_addr;
     wire [15:0] mem_wdata, mem_rdata;
+    wire [127:0] mem_burst;
     generate
     if (USE_SDRAM) begin : memoria
         sdram_controller sdram (
             .clk(core_clk), .request(mem_req), .write(mem_write), .address(mem_addr),
             .writedata(mem_wdata), .byte_enable(2'b11), .ready(mem_ready),
-            .initialized(mem_initialized), .done(mem_done), .readdata(mem_rdata),
+            .initialized(mem_initialized), .done(mem_done), .readdata(mem_rdata), .readburst(mem_burst),
             .DRAM_CLK(DRAM_CLK), .DRAM_CKE(DRAM_CKE), .DRAM_CS_N(DRAM_CS_N),
             .DRAM_RAS_N(DRAM_RAS_N), .DRAM_CAS_N(DRAM_CAS_N), .DRAM_WE_N(DRAM_WE_N),
             .DRAM_ADDR(DRAM_ADDR), .DRAM_BA(DRAM_BA), .DRAM_LDQM(DRAM_LDQM),
             .DRAM_UDQM(DRAM_UDQM), .DRAM_DQ(DRAM_DQ)
         );
     end else begin : sin_memoria
-        assign {mem_ready, mem_done, mem_initialized, mem_rdata} = '0;
+        assign {mem_ready, mem_done, mem_initialized, mem_rdata, mem_burst} = '0;
         assign {DRAM_CLK, DRAM_CKE, DRAM_ADDR, DRAM_BA} = '0;
         assign {DRAM_CS_N, DRAM_RAS_N, DRAM_CAS_N, DRAM_WE_N, DRAM_LDQM, DRAM_UDQM} = '1;
         assign DRAM_DQ = 'z;
@@ -91,7 +95,7 @@ module de1_soc_craft21 #(
         .jtag_writedata(jtag_wdata), .jtag_readdata(jtag_rdata), .jtag_waitrequest(jtag_espera),
         .jtag_param_error(jtag_error), .jtag_ocupado(jtag_ocupado),
         .mem_ready(mem_ready), .mem_done(mem_done), .mem_initialized(mem_initialized),
-        .mem_rdata(mem_rdata), .mem_req(mem_req), .mem_write(mem_write),
+        .mem_rdata(mem_rdata), .mem_burst(mem_burst), .mem_req(mem_req), .mem_write(mem_write),
         .mem_addr(mem_addr), .mem_wdata(mem_wdata)
     );
 

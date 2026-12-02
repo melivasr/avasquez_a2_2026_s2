@@ -91,6 +91,8 @@ def measure(args, build_dir):
         meta.update(cable=cable, mnist_residente=resident)
         write_csv(folder/"resources.csv", [{"campana": identifier, **resources}])
         write_csv(folder/"jtag.csv", [{"campana": identifier, **event} for event in events])
+        if not args.validate:
+            (folder/"capturas").mkdir()
     save_meta(folder, meta)
     if warmups:
         with tempfile.TemporaryDirectory() as warm_dir:
@@ -141,9 +143,20 @@ def measure(args, build_dir):
                     history, duration = cpu_measure(images, args.epochs, initial, work, cpu_exe, cwd=cpu_dir, final=floating_final)
                     lanes = 4 if args.model == "simd" else 1
                 else:
-                    final = work/"fpga-q20.bin" if args.validate else None
+                    capture = not args.validate and repetition == 1
+                    final = work/"fpga-q20.bin" if args.validate or capture else None
                     history, duration, lanes, profile, comm, output = fpga(
                         images, args.epochs, prefix, work, resources["frecuencia_hz"], args.timeout_ms, final)
+                    if not args.validate:
+                        stem = f"{images}-{args.epochs}-{repetition}"
+                        captures = folder/"capturas"
+                        shutil.copyfile(work/"fpga.csv", captures/f"{stem}-training.csv")
+                        (captures/f"{stem}.log").write_text(output)
+                        if capture:
+                            checksum, = event(output, r"^Checksum FPGA: ([\da-f]+)")
+                            target = captures/f"{images}-{args.epochs}-final-q20.bin"
+                            shutil.copyfile(final, target)
+                            row.update(checksum_fpga=checksum, parametros_finales=str(target.relative_to(folder)))
                     if args.validate:
                         fixed, seq = work/"fixed-final.bin", work/"seq-final.bin"
                         _, _, expected = emulate(images, args.epochs, initial, emulator_exe, final=fixed)

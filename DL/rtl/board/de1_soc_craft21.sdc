@@ -1,5 +1,5 @@
 create_clock -name CLOCK_50 -period 20.000 [get_ports {CLOCK_50}]
-create_generated_clock -name CORE_CLK -source [get_ports {CLOCK_50}] -divide_by 8 [get_registers {core_div[2]}]
+create_generated_clock -name CORE_CLK -source [get_ports {CLOCK_50}] -edges {1 5 11} [get_registers {core_clk}]
 # TCK de la cadena interna del Cyclone V. El host debe usar hasta 24 MHz.
 create_clock -name TCK -period 41.666 [get_pins -hierarchical {altera_internal_jtag|tck}]
 
@@ -38,7 +38,7 @@ set_false_path -hold -from $origen_respuesta_bloque -to $captura_bloque
 derive_clock_uncertainty
 
 # El reloj de la SDRAM sale invertido respecto de CORE_CLK.
-create_generated_clock -name SDRAM_CLK -source [get_registers {core_div[2]}] -divide_by 1 -invert [get_ports DRAM_CLK]
+create_generated_clock -name SDRAM_CLK -source [get_registers {core_clk}] -divide_by 1 -invert [get_ports DRAM_CLK]
 set sdram_salidas [get_ports {DRAM_ADDR[*] DRAM_BA[*] DRAM_DQ[*] DRAM_CKE DRAM_CS_N DRAM_CAS_N DRAM_RAS_N DRAM_WE_N DRAM_LDQM DRAM_UDQM}]
 set_output_delay -clock SDRAM_CLK -max 4.000 $sdram_salidas
 set_output_delay -clock SDRAM_CLK -min -3.000 $sdram_salidas

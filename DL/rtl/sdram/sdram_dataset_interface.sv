@@ -16,6 +16,7 @@ module sdram_dataset_interface (
     output wire dataset_dato_valido,
     input logic mem_ready, mem_done, mem_initialized,
     input logic [15:0] mem_rdata,
+    input logic [127:0] mem_burst,
     output wire mem_req, mem_write,
     output wire [24:0] mem_addr,
     output wire [15:0] mem_wdata
@@ -32,13 +33,12 @@ module sdram_dataset_interface (
     wire [26:0] total = ({1'b0, etiquetas} + {11'd0, imagenes} + 27'd3) & ~27'd3;
     logic [31:0] datos_bus;
     logic escritura, cache_valida;
-    logic [24:0] cache_addr;
-    logic [15:0] cache_dato;
-    // Se guarda la última palabra leída para poder usar sus dos bytes.
-    // Una dirección par pide el byte bajo. Una impar pide el alto.
+    logic [21:0] cache_addr;
+    logic [127:0] cache_dato;
+    // Cada ráfaga cubre 16 bytes alineados y queda dentro de una fila.
     wire [25:0] byte_motor = lb_req ? etiquetas + {10'd0, lb_addr} : px_addr;
-    wire hit = cache_valida && cache_addr == byte_motor[25:1];
-    wire [7:0] byte_cache = byte_motor[0] ? cache_dato[15:8] : cache_dato[7:0];
+    wire hit = cache_valida && cache_addr == byte_motor[25:4];
+    wire [7:0] byte_cache = cache_dato[8*byte_motor[3:0] +: 8];
     assign px_data = byte_cache;
     assign lb_data = byte_cache;
     assign dataset_dato_valido = hit && dataset_valido && (px_req || lb_req);
@@ -73,7 +73,7 @@ module sdram_dataset_interface (
     // hasta que ambas terminen. Los registros de control son locales.
     wire acceso_bus = (leer || escribir) && registro == DATOS && !error;
     assign espera = acceso_bus && estado != RESP_BUS;
-    wire pedir_pixel = estado == LIBRE && dataset_valido && (px_req || lb_req) && !hit;
+    wire pedir_pixel = estado == LIBRE && !acceso_bus && dataset_valido && (px_req || lb_req) && !hit;
     assign mem_req =
         !reset && (estado == BAJO || estado == ALTO || pedir_pixel);
     assign mem_write = !pedir_pixel && escritura;
@@ -125,7 +125,7 @@ module sdram_dataset_interface (
                     escritura <= escribir;
                     estado <= BAJO;
                 end else if (pedir_pixel && mem_ready) begin
-                    cache_addr <= byte_motor[25:1];
+                    cache_addr <= byte_motor[25:4];
                     cache_valida <= 0;
                     estado <= PIXEL;
                 end
@@ -149,7 +149,7 @@ module sdram_dataset_interface (
                     estado <= LIBRE;
                 end
                 PIXEL: if (mem_done) begin
-                    cache_dato <= mem_rdata;
+                    cache_dato <= mem_burst;
                     cache_valida <= 1;
                     estado <= LIBRE;
                 end

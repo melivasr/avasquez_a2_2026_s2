@@ -36,6 +36,7 @@ def main():
     parser.add_argument("--cpu", type=int)
     parser.add_argument("--perf-events", default="cycles,instructions,cache-references,cache-misses")
     parser.add_argument("--perf-fp64", action="store_true")
+    parser.add_argument("--perf-imc", action="store_true")
     args = parser.parse_args()
     if args.warmup < 0:
         parser.error("El número de corridas de calentamiento no puede ser negativo")

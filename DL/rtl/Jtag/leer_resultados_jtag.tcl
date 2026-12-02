@@ -7,6 +7,8 @@ if {[encoding system] ne "utf-8"} {
     return
 }
 
+set frecuencia_nucleo_hz 10000000
+
 # Lee una palabra de 32 bits en el orden en que sale por TDO.
 proc leer_palabra {bits indice} {
     set inicio [expr {32 * $indice}]
@@ -42,6 +44,7 @@ proc leer_resultado {instancia limite estado} {
 
 # Muestra el resultado y convierte ciclos a tiempo de placa.
 proc mostrar_resultado {resultado} {
+    global frecuencia_nucleo_hz
     dict with resultado {
         if {$error} {
             puts "Estado: ERROR (código $codigo, FINISHED=$terminado)"
@@ -53,7 +56,8 @@ proc mostrar_resultado {resultado} {
             puts "Aciertos: $aciertos"
         }
         puts "Ciclos de Craft21: $ciclos"
-        puts [format "Tiempo del núcleo a 6.25 MHz: %.5f ms" [expr {$ciclos / 6250.0}]]
+        puts [format "Tiempo del núcleo a %g MHz: %.5f ms" \
+            [expr {$frecuencia_nucleo_hz / 1e6}] [expr {1000.0*$ciclos / $frecuencia_nucleo_hz}]]
     }
 }
 
@@ -67,6 +71,7 @@ proc leer_perfil {instancia limite} {
 }
 
 proc exportar_historial {ruta instancia limite resultado perfil estado} {
+    global frecuencia_nucleo_hz
     set inicio [clock microseconds]
     device_virtual_ir_shift -instance_index $instancia -ir_value 3 -no_captured_ir_value
     set epocas [leer_registro $instancia 20 $limite]
@@ -75,7 +80,7 @@ proc exportar_historial {ruta instancia limite resultado perfil estado} {
         error "No hay historial de un experimento dinámico"
     }
     set registros {}
-    set hz 6250000
+    set hz $frecuencia_nucleo_hz
     set ocupado 0
     for {set epoca 0} {$epoca < $epocas} {incr epoca} {
         set palabras {}
@@ -294,12 +299,18 @@ proc probar_sdram {instancia limite} {
         escribir_registro $instancia 0x22 $dir $limite
         escribir_registro $instancia 0x23 $valor $limite
     }
-    # Mantiene la memoria sin solicitudes del host durante más de 64 ms.
-    after 200
-    foreach {dir valor} $patrones {
-        escribir_registro $instancia 0x22 $dir $limite
-        if {[leer_registro $instancia 0x23 $limite] != $valor} {
-            error [format "Patrón SDRAM incorrecto en 0x%08x" $dir]
+    foreach etapa {inmediata retención} {
+        if {$etapa eq "retención"} {after 200}
+        set errores {}
+        foreach {dir valor} $patrones {
+            escribir_registro $instancia 0x22 $dir $limite
+            set obtenido [leer_registro $instancia 0x23 $limite]
+            if {$obtenido != $valor} {
+                lappend errores [format "0x%08x: esperado 0x%08x, leído 0x%08x" $dir $valor $obtenido]
+            }
+        }
+        if {[llength $errores]} {
+            error "Patrón SDRAM incorrecto en lectura $etapa:\n[join $errores \n]"
         }
     }
     puts [format "PASS SDRAM. Patrones, direccionamiento y retención: %.3f s" \
