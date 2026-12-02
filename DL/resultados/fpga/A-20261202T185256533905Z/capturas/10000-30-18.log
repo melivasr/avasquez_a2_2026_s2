@@ -1,0 +1,71 @@
+make[1]: Entering directory '/home/melissa/Documents/ArquiII/avasquez_a2_2026_s2/DL/rtl'
+quartus_stp -t "/home/melissa/Documents/ArquiII/avasquez_a2_2026_s2/DL/rtl/Jtag/leer_resultados_jtag.tcl" --instancia 0 --timeout-ms 900000 \
+	--csv "/tmp/tmpnkgo64ds/fpga.csv" --checksum 0 \
+	  \
+	 --automated 1 --jtag-mode bloque
+Info: *******************************************************************
+Info: Running Quartus Prime Signal Tap
+    Info: Version 22.1std.0 Build 915 10/25/2022 SC Lite Edition
+    Info: Copyright (C) 2022  Intel Corporation. All rights reserved.
+    Info: Your use of Intel Corporation's design tools, logic functions 
+    Info: and other software and tools, and any partner logic 
+    Info: functions, and any output files from any of the foregoing 
+    Info: (including device programming or simulation files), and any 
+    Info: associated documentation or information are expressly subject 
+    Info: to the terms and conditions of the Intel Program License 
+    Info: Subscription Agreement, the Intel Quartus Prime License Agreement,
+    Info: the Intel FPGA IP License Agreement, or other applicable license
+    Info: agreement, including, without limitation, that your use is for
+    Info: the sole purpose of programming logic devices manufactured by
+    Info: Intel and sold by Intel or its authorized distributors.  Please
+    Info: refer to the applicable agreement for further details, at
+    Info: https://fpgasoftware.intel.com/eula.
+    Info: Processing started: Wed Dec  2 14:20:47 2026
+Info: Command: quartus_stp -t /home/melissa/Documents/ArquiII/avasquez_a2_2026_s2/DL/rtl/Jtag/leer_resultados_jtag.tcl --instancia 0 --timeout-ms 900000 --csv /tmp/tmpnkgo64ds/fpga.csv --checksum 0 --automated 1 --jtag-mode bloque
+Info: Quartus(args): --instancia 0 --timeout-ms 900000 --csv /tmp/tmpnkgo64ds/fpga.csv --checksum 0 --automated 1 --jtag-mode bloque
+Cable: DE-SoC [3-4] | FPGA: @2: 5CSE(BA5|MA5)/5CSTFD5D5/.. (0x02D120DD) | instancia virtual: 0
+Historial JTAG: 1200 bytes, 0.073433 s
+Configuración ejecutada: 30 época(s), 10000 imagen(es) por época
+Época 1 | e²=38855788264739 | aciertos=1159 | ciclos=93000058 | 9.30001 s | MSE=0.0904682 | accuracy=11.59% | utilización=97.84%
+Época 2 | e²=38247628847061 | aciertos=1929 | ciclos=93000047 | 9.3 s | MSE=0.0890522 | accuracy=19.29% | utilización=97.84%
+Época 3 | e²=34477662168240 | aciertos=3150 | ciclos=93000058 | 9.30001 s | MSE=0.0802746 | accuracy=31.50% | utilización=97.84%
+Época 4 | e²=26279054845755 | aciertos=5360 | ciclos=93000047 | 9.3 s | MSE=0.0611857 | accuracy=53.60% | utilización=97.84%
+Época 5 | e²=19854130775597 | aciertos=7022 | ciclos=93000058 | 9.30001 s | MSE=0.0462265 | accuracy=70.22% | utilización=97.84%
+Época 6 | e²=16026231772647 | aciertos=7820 | ciclos=93000047 | 9.3 s | MSE=0.037314 | accuracy=78.20% | utilización=97.84%
+Época 7 | e²=13127701168872 | aciertos=8373 | ciclos=93000058 | 9.30001 s | MSE=0.0305653 | accuracy=83.73% | utilización=97.84%
+Época 8 | e²=10972590004382 | aciertos=8629 | ciclos=93000047 | 9.3 s | MSE=0.0255476 | accuracy=86.29% | utilización=97.84%
+Época 9 | e²=9420828904669 | aciertos=8822 | ciclos=93000058 | 9.30001 s | MSE=0.0219346 | accuracy=88.22% | utilización=97.84%
+Época 10 | e²=8298117281305 | aciertos=8941 | ciclos=93000047 | 9.3 s | MSE=0.0193206 | accuracy=89.41% | utilización=97.84%
+Época 11 | e²=7492352825168 | aciertos=9032 | ciclos=93000058 | 9.30001 s | MSE=0.0174445 | accuracy=90.32% | utilización=97.84%
+Época 12 | e²=6899765207838 | aciertos=9087 | ciclos=93000047 | 9.3 s | MSE=0.0160648 | accuracy=90.87% | utilización=97.84%
+Época 13 | e²=6440854924607 | aciertos=9142 | ciclos=93000058 | 9.30001 s | MSE=0.0149963 | accuracy=91.42% | utilización=97.84%
+Época 14 | e²=6069508013670 | aciertos=9190 | ciclos=93000047 | 9.3 s | MSE=0.0141317 | accuracy=91.90% | utilización=97.84%
+Época 15 | e²=5759738686468 | aciertos=9238 | ciclos=93000058 | 9.30001 s | MSE=0.0134104 | accuracy=92.38% | utilización=97.84%
+Época 16 | e²=5494606095441 | aciertos=9270 | ciclos=93000047 | 9.3 s | MSE=0.0127931 | accuracy=92.70% | utilización=97.84%
+Época 17 | e²=5262076116969 | aciertos=9291 | ciclos=93000058 | 9.30001 s | MSE=0.0122517 | accuracy=92.91% | utilización=97.84%
+Época 18 | e²=5054013521944 | aciertos=9326 | ciclos=93000047 | 9.3 s | MSE=0.0117673 | accuracy=93.26% | utilización=97.84%
+Época 19 | e²=4865174399054 | aciertos=9347 | ciclos=93000058 | 9.30001 s | MSE=0.0113276 | accuracy=93.47% | utilización=97.84%
+Época 20 | e²=4691888532860 | aciertos=9375 | ciclos=93000047 | 9.3 s | MSE=0.0109242 | accuracy=93.75% | utilización=97.84%
+Época 21 | e²=4531395194976 | aciertos=9393 | ciclos=93000058 | 9.30001 s | MSE=0.0105505 | accuracy=93.93% | utilización=97.84%
+Época 22 | e²=4381511163938 | aciertos=9410 | ciclos=93000047 | 9.3 s | MSE=0.0102015 | accuracy=94.10% | utilización=97.84%
+Época 23 | e²=4240567547720 | aciertos=9426 | ciclos=93000058 | 9.30001 s | MSE=0.00987334 | accuracy=94.26% | utilización=97.84%
+Época 24 | e²=4107371467707 | aciertos=9435 | ciclos=93000047 | 9.3 s | MSE=0.00956322 | accuracy=94.35% | utilización=97.84%
+Época 25 | e²=3981053528330 | aciertos=9452 | ciclos=93000058 | 9.30001 s | MSE=0.00926911 | accuracy=94.52% | utilización=97.84%
+Época 26 | e²=3860919537130 | aciertos=9466 | ciclos=93000047 | 9.3 s | MSE=0.0089894 | accuracy=94.66% | utilización=97.84%
+Época 27 | e²=3746455603008 | aciertos=9484 | ciclos=93000058 | 9.30001 s | MSE=0.0087229 | accuracy=94.84% | utilización=97.84%
+Época 28 | e²=3637142463627 | aciertos=9503 | ciclos=93000047 | 9.3 s | MSE=0.00846838 | accuracy=95.03% | utilización=97.84%
+Época 29 | e²=3532511813532 | aciertos=9514 | ciclos=93000058 | 9.30001 s | MSE=0.00822477 | accuracy=95.14% | utilización=97.84%
+Época 30 | e²=3432197143144 | aciertos=9532 | ciclos=93000047 | 9.3 s | MSE=0.00799121 | accuracy=95.32% | utilización=97.84%
+Estado: TERMINADO
+e²: 3432197143144
+Aciertos: 9532
+Ciclos de Craft21: 2790001944
+Tiempo del núcleo a 10 MHz: 279000.19440 ms
+Espera y recuperación en el host: 278.624 s
+Info (23030): Evaluation of Tcl script /home/melissa/Documents/ArquiII/avasquez_a2_2026_s2/DL/rtl/Jtag/leer_resultados_jtag.tcl was successful
+Info: Quartus Prime Signal Tap was successful. 0 errors, 0 warnings
+    Info: Peak virtual memory: 474 megabytes
+    Info: Processing ended: Wed Dec  2 14:25:26 2026
+    Info: Elapsed time: 00:04:39
+    Info: Total CPU time (on all processors): 00:00:01
+make[1]: Leaving directory '/home/melissa/Documents/ArquiII/avasquez_a2_2026_s2/DL/rtl'
