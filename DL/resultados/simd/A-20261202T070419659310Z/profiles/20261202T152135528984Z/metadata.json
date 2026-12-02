@@ -1,0 +1,15 @@
+{
+  "campana": "A-20261202T070419659310Z",
+  "perf": "perf version 6.17.13",
+  "cpu": 0,
+  "pmu": "cpu_core",
+  "eventos": "cpu_core/cycles/,cpu_core/instructions/,cpu_core/cache-references/,cpu_core/cache-misses/,cpu_core/fp_arith_ops_retired.scalar_double/,cpu_core/fp_arith_ops_retired.128b_packed_double/,cpu_core/fp_arith_ops_retired.256b_packed_double/,duration_time",
+  "ejecutable_sha256": "903961772302692e619017e51f2b0f54ba45d500be2eff6ed49897920bc32188",
+  "alcance": "proceso completo, incluye preparación y salida",
+  "calentamiento": {
+    "corridas": 1,
+    "imagenes": 100,
+    "epocas": 2
+  },
+  "completa": true
+}
