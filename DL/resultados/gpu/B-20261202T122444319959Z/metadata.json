@@ -2,7 +2,7 @@
   "campana": "B-20261202T122444319959Z",
   "experimento": "B",
   "modelo": "gpu",
-  "completa": false,
+  "completa": true,
   "validacion": false,
   "imagenes": [
     100,
@@ -83,5 +83,9 @@
     "corridas": 1,
     "imagenes": 100,
     "epocas": 2
-  }
+  },
+  "gpu_modelo": "Intel(R) Arc(TM) Graphics",
+  "precision": "FP64",
+  "gpu_p": 128,
+  "gpu_p_justificacion": "128 work-items lanzados en el único grupo OpenCL del kernel train"
 }

@@ -1,7 +1,7 @@
 (() => {
   "use strict";
   const models = {
-    sequential: ["Sequential", "#536779"], simd: ["CPU SIMD", "#71569a"],
+    sequential: ["Secuencial", "#536779"], simd: ["CPU SIMD", "#71569a"],
     gpu: ["GPU", "#227e78"], fpga: ["FPGA", "#aa5429"],
   };
   const keys = Object.keys(models);
@@ -14,7 +14,11 @@
   const fmt = (v, digits = 2) => {
     const n = numeric(v);
     if (n === null) return "—";
-    if (n !== 0 && (Math.abs(n) >= 1e7 || Math.abs(n) < .001)) return n.toExponential(2).replace(".", ",");
+    if (n !== 0 && (Math.abs(n) >= 1e7 || Math.abs(n) < .001)) {
+      const [coefficient,exponent]=n.toExponential(2).split("e");
+      const superscript=exponent.replace("+","").replace(/[-0-9]/g,d=>d==="-"?"⁻":"⁰¹²³⁴⁵⁶⁷⁸⁹"[Number(d)]);
+      return `${coefficient.replace(".",",")} × 10${superscript}`;
+    }
     return n.toLocaleString("es-CR", {maximumFractionDigits: digits});
   };
   const mean = (rows, key) => {
@@ -54,7 +58,7 @@
     return node;
   }
   const grid = parent => parent.appendChild(el("div","figures"));
-  const empty = (parent, text = "Sin mediciones disponibles para esta configuración.") =>
+  const empty = (parent, text = "Todavía no hay mediciones para esta configuración.") =>
     parent.append(el("p","empty",text));
   function table(parent, columns, rows) {
     if (!rows.length) return;
@@ -186,10 +190,10 @@
   }
 
   const metricDefs = [
-    ["Tiempo total de ejecución","Escalabilidad del tiempo de ejecución","Tiempo de entrenamiento (s)","tiempo_total_media_ms","tiempo_total_ic95",.001],
-    ["Speedup respecto a Sequential","Escalabilidad del speedup","Speedup (×)","speedup_media","speedup_ic95",1,1],
-    ["Eficiencia paralela","Escalabilidad de la eficiencia paralela","Eficiencia paralela (%)","eficiencia_media","eficiencia_ic95",100,100],
-    ["Throughput del entrenamiento","Escalabilidad del throughput","Imágenes procesadas por segundo (img/s)","throughput_img_s_media","throughput_ic95",1],
+    ["Tiempo medio de entrenamiento por implementación","Tiempo de entrenamiento según el tamaño de la carga","Tiempo de entrenamiento (s)","tiempo_total_media_ms","tiempo_total_ic95",.001],
+    ["Aceleración respecto a Secuencial","Aceleración según el tamaño de la carga","Speedup (×)","speedup_media","speedup_ic95",1,1],
+    ["Eficiencia paralela","Eficiencia paralela según el tamaño de la carga","Eficiencia paralela (%)","eficiencia_media","eficiencia_ic95",100,100],
+    ["Tasa de procesamiento de imágenes por implementación","Tasa de procesamiento según el tamaño de la carga","Imágenes procesadas por segundo (img/s)","throughput_img_s_media","throughput_ic95",1],
   ];
   const scaled = (row,key,factor=1) => {
     const n=numeric(row?.[key]); return n===null ? null : n*factor;
@@ -214,9 +218,9 @@
 
   function general(view) {
     const comparison=section(view,"comparacion","Comparación de rendimiento",
-      "Experimento A · 10 000 imágenes por época, 30 épocas continuas, 300 000 muestras. El tiempo corresponde al entrenamiento.");
+      "En el experimento A, cada implementación entrena durante 30 épocas con 10 000 imágenes por época. Así se compara el tiempo que tarda cada una en procesar 300 000 muestras.");
     const repeats=summary("sequential")?.repeticiones;
-    comparison.append(el("p","method",`MNIST · 784–128–64–10${repeats ? " · "+repeats+" repeticiones de Sequential" : ""}`));
+    comparison.append(el("p","method",`La red 784–128–64–10 se entrena con MNIST.${repeats ? " La referencia de Secuencial se obtuvo con "+repeats+" repeticiones." : ""}`));
     const navigation=el("div","section-links");
     for (const [target,title] of [["comparacion","Rendimiento"],["escalabilidad","Escalabilidad"],["aprendizaje","Aprendizaje"],["diferencia","Diferencia numérica"]]) {
       const a=el("a","",title); a.href="#general/"+target; navigation.append(a);
@@ -225,7 +229,7 @@
     const figures=grid(comparison);
     for (const [title, , yLabel, key, ci, factor, reference] of metricDefs) chart(figures,{
       title,xLabel:"Implementación",yLabel,reference,bars:keys.map(m=>({label:models[m][0],color:models[m][1],...observation(summary(m),key,ci,factor)}))});
-    if (!figures.children.length) empty(comparison,"Sin campañas completas de 10 000 imágenes × 30 épocas.");
+    if (!figures.children.length) empty(comparison,"Todavía no hay una campaña completa de 10 000 imágenes y 30 épocas.");
     table(comparison,["Implementación","Tiempo medio (s)","Mediana (s)","IC95 de la media (s)","Speedup (×)","Eficiencia (%)","Throughput (img/s)"],
       keys.map(m=>{
         const r=summary(m), lo=scaled(r,"tiempo_total_ic95_inferior",.001), hi=scaled(r,"tiempo_total_ic95_superior",.001);
@@ -233,11 +237,29 @@
           fmt(scaled(r,"tiempo_total_mediana_ms",.001)),lo===null?"—":`[${fmt(lo)}, ${fmt(hi)}]`,
           fmt(r?.speedup_media),fmt(scaled(r,"eficiencia_media",100)),fmt(r?.throughput_img_s_media)];
       }));
-    comparison.append(el("p","method","P equivale a 1 para Sequential, 4 elementos FP64 por vector AVX2 para CPU SIMD y las lanes físicas declaradas por FPGA. S/P se calcula con la unidad de paralelismo declarada para cada arquitectura."));
+    table(comparison,["Implementación","Tiempo perfilado (s)","Speedup (×)","GFLOP/s","GB/s","FLOP/byte"],
+      ["sequential","simd","gpu"].map(m=>{
+        const rows=m==="gpu" ? main.gpu?.end_to_end || [] : main[m]?.profiling || [];
+        const gflops=mean(rows,"gflops");
+        return [models[m][0],fmt(mean(rows,"intervalo_s")),fmt(summary(m)?.speedup_media),
+          m==="gpu" && gflops!==null ? fmt(gflops)+" (estimado)" : fmt(gflops),
+          fmt(mean(rows,"ancho_banda_GB_s")),fmt(mean(rows,"intensidad_flop_byte"))];
+      }));
+    comparison.append(el("p","method","El speedup se calcula con los tiempos del benchmark. El perfil mide el tráfico de toda la DRAM del sistema durante cada corrida."));
+    const analyticalModels=["sequential","simd","gpu"].filter(m=>main[m]?.analitico?.length);
+    if (analyticalModels.length) table(comparison,["Modelo analítico","Bytes lógicos leídos","Bytes lógicos escritos","FLOP/byte lógico"],
+      analyticalModels.map(m=>{
+        const rows=main[m].analitico;
+        return [models[m][0],fmt(mean(rows,"bytes_lectura_logicos")),fmt(mean(rows,"bytes_escritura_logicos")),
+          fmt(mean(rows,"intensidad_logica_flop_byte"),5)];
+      }));
+    if (analyticalModels.length)
+      comparison.append(el("p","method","El modelo analítico cuenta las lecturas y escrituras que aparecen en el código. Para ver los bytes que llegaron a DRAM, consulta la tabla de perfilado."));
+    comparison.append(el("p","method","La eficiencia se calcula dividiendo el speedup entre las unidades de paralelismo de cada implementación. Secuencial usa 1, CPU SIMD usa los 4 elementos FP64 de un vector AVX2 y FPGA usa el número de lanes del acelerador."));
     const gpuP=main.gpu?.metadata;
-    if (gpuP?.gpu_p) comparison.append(el("p","method",`GPU · P = ${gpuP.gpu_p} · ${gpuP.gpu_p_justificacion}`));
+    if (gpuP?.gpu_p) comparison.append(el("p","method",`Para GPU se usan ${gpuP.gpu_p} unidades de paralelismo (${gpuP.gpu_p_justificacion}).`));
     const scaleView=section(view,"escalabilidad","Escalabilidad",
-      `Experimento B · ${scalabilityEpochs} épocas. El eje X usa escala logarítmica de base 10. Cada marcador corresponde a una carga medida. Sequential es la referencia de 1× en cada tamaño. Sus tiempos están en la tabla.`);
+      `El experimento B mantiene ${scalabilityEpochs} épocas y varía la cantidad de imágenes. Cada punto representa un tamaño medido en una escala logarítmica. El speedup se calcula respecto al tiempo de Secuencial para ese mismo tamaño.`);
     const scaleGrid=grid(scaleView);
     scaleGrid.classList.add("scalability-figures");
     const rows=m=>scalingRows(m).filter(r=>standardSizes.includes(+r.imagenes_por_epoca));
@@ -246,10 +268,10 @@
       x:+r.imagenes_por_epoca,...observation(r,"speedup_media","speedup_ic95",1),
     })).sort((a,b)=>a.x-b.x)));
     const drawn=chart(scaleGrid,{
-      title:"Escalabilidad respecto al tamaño del problema",
-      xLabel:"Cantidad de imágenes",yLabel:"Speedup respecto a Sequential (×)",
+      title:"Aceleración según la cantidad de imágenes",
+      xLabel:"Cantidad de imágenes",yLabel:"Speedup respecto a Secuencial (×)",
       series,logX:true,roundedY:true,ticks:standardSizes,
-      reference:hasBaseline?1:null,referenceLabel:"Sequential · 1×",
+      reference:hasBaseline?1:null,referenceLabel:"Secuencial · 1×",
     });
     if (drawn && !series.some(s=>s.values.some(p=>p.y!==null))) scaleGrid.querySelector("figure").append(
       el("p","method scalability-note","Comparación de speedup pendiente de las demás implementaciones."));
@@ -265,29 +287,29 @@
       scaleView.append(details);
     }
     const learning=section(view,"aprendizaje","Calidad del aprendizaje",
-      "MSE y accuracy observados durante el entrenamiento. Los círculos huecos identifican a Sequential, incluso cuando sus valores coinciden con SIMD.");
+      "Las curvas muestran cómo cambian el error cuadrático medio y la exactitud durante el entrenamiento y con distintos tamaños de carga. Los círculos huecos ayudan a identificar las mediciones de Secuencial cuando coinciden con otra curva.");
     const learningGrid=grid(learning);
     const epochs=points.filter(e=>keys.some(m=>learn(m,e,"mse")!==null));
-    chartByModel(learningGrid,"Evolución del error cuadrático medio","Época","MSE (adimensional)",m=>epochs.map(x=>({x,y:learn(m,x,"mse")})),{ticks:points});
-    chartByModel(learningGrid,"Evolución de la exactitud","Época","Accuracy (%)",m=>epochs.map(x=>({x,y:learn(m,x,"accuracy_pct")})),{ticks:points,axisMax:100});
-    chartByModel(learningGrid,"Exactitud según la cantidad de imágenes","Cantidad de imágenes","Accuracy (%)",m=>
+    chartByModel(learningGrid,"Error cuadrático medio por época","Época","MSE (adimensional)",m=>epochs.map(x=>({x,y:learn(m,x,"mse")})),{ticks:points});
+    chartByModel(learningGrid,"Exactitud por época","Época","Accuracy (%)",m=>epochs.map(x=>({x,y:learn(m,x,"accuracy_pct")})),{ticks:points,axisMax:100});
+    chartByModel(learningGrid,"Exactitud final según la cantidad de imágenes","Cantidad de imágenes","Accuracy (%)",m=>
       scalingRows(m).map(r=>({x:+r.imagenes_por_epoca,y:numeric(r.accuracy_pct_media)})).sort((a,b)=>a.x-b.x),{axisMax:100});
-    chartByModel(learningGrid,"Error cuadrático medio según la cantidad de imágenes","Cantidad de imágenes","MSE (adimensional)",m=>
+    chartByModel(learningGrid,"Error cuadrático medio final según la cantidad de imágenes","Cantidad de imágenes","MSE (adimensional)",m=>
       scalingRows(m).map(r=>({x:+r.imagenes_por_epoca,y:numeric(r.mse_media)})).sort((a,b)=>a.x-b.x));
     const missing=points.filter(e=>!epochs.includes(e));
-    if (missing.length) learning.append(el("p","method",`Puntos de captura sin mediciones de la campaña principal: ${missing.join(", ")}.`));
+    if (missing.length) learning.append(el("p","method",`La campaña principal no registró estas épocas: ${missing.join(", ")}.`));
     const diff=section(view,"diferencia","Diferencia numérica",
-      "Sequential aporta la referencia de cada época. Cada curva muestra la diferencia absoluta de la otra implementación. Accuracy se compara en puntos porcentuales.");
+      "Cada curva indica cuánto se aparta una implementación de Secuencial en la misma época. La diferencia de exactitud se expresa en puntos porcentuales.");
     const differences=grid(diff);
     for (const [key,title,unit,axisMax] of [
-      ["mse","Diferencia absoluta del MSE respecto a Sequential","Diferencia absoluta del MSE",.00002],
-      ["accuracy_pct","Diferencia de exactitud respecto a Sequential","Diferencia absoluta (pp)",.1],
+      ["mse","Diferencia absoluta de MSE respecto a Secuencial","Diferencia absoluta del MSE",.00002],
+      ["accuracy_pct","Diferencia absoluta de exactitud respecto a Secuencial","Diferencia absoluta (pp)",.1],
     ]) {
       chartByModel(differences,title,"Época",unit,m=>m==="sequential"?[]:points.map(x=>({
         x,y:learningDifference(m,x,key).difference,
       })),{axisMax,roundedY:true});
     }
-    if (!differences.children.length) empty(diff,"La evolución de diferencias requiere campañas compatibles de Sequential y otra implementación.");
+    if (!differences.children.length) empty(diff,"La diferencia por época estará disponible cuando haya mediciones compatibles de Secuencial y otra implementación.");
     const comparisons=keys.slice(1).flatMap(model=>points.flatMap(epoch=>{
       const mse=learningDifference(model,epoch,"mse");
       const acc=learningDifference(model,epoch,"accuracy_pct");
@@ -297,9 +319,9 @@
     }));
     if (comparisons.length) {
       const details=el("details","scalability-details");
-      details.append(el("summary","","Ver valores de Sequential y diferencias por época"));
-      table(details,["Implementación","Época","MSE Sequential","MSE implementación","|Δ MSE|",
-        "Accuracy Sequential (%)","Accuracy implementación (%)","|Δ accuracy| (pp)"],comparisons);
+      details.append(el("summary","","Ver valores de Secuencial y diferencias por época"));
+      table(details,["Implementación","Época","MSE Secuencial","MSE implementación","|Δ MSE|",
+        "Accuracy Secuencial (%)","Accuracy implementación (%)","|Δ accuracy| (pp)"],comparisons);
       diff.append(details);
     }
     const fields=["mae_pesos_final","mae_sesgos_final"];
@@ -323,7 +345,7 @@
     mean(main[m]?.contadores || [],key);
   function counterSource(section,campaign) {
     const row=campaign?.contadores?.[0];
-    if (row) section.append(el("p","method",`Contadores importados · ${row.fuente} · ${row.alcance_memoria} · ${row.precision}`));
+    if (row) section.append(el("p","method",`Los contadores provienen de ${row.fuente}. La captura corresponde a ${row.alcance_memoria}, con operaciones en ${row.precision}.`));
   }
   const profileSignature = row => row?.alcance && row?.pmu && row.cpu !== "" && row.cpu != null
     ? JSON.stringify([row.alcance,row.pmu,String(row.cpu)]) : null;
@@ -340,10 +362,10 @@
   });
   function sequential(view) {
     const c=main.sequential;
-    const processor=c?.metadata.hardware_host?.["model name"] || "Procesador pendiente de registrar";
-    view.append(el("p","method",processor+" · SGD por imagen, FP64, ejecución secuencial."));
-    const results=section(view,"resultados","Resultados de Sequential",
-      "Las gráficas comparativas están en Métricas generales. Aquí puedes consultar los valores de la referencia.");
+    const processor=c?.metadata.hardware_host?.["model name"] || "Secuencial";
+    view.append(el("p","method",processor+" ejecuta el entrenamiento de forma secuencial, con SGD por imagen y operaciones en FP64."));
+    const results=section(view,"resultados","Resultados de Secuencial",
+      "Aquí se muestran los resultados de Secuencial, la referencia que se usa para calcular el speedup y las diferencias numéricas. Las comparaciones están en Métricas generales.");
     const links=el("div","section-links");
     for (const [target,label] of [["aprendizaje","Calidad del aprendizaje"],["escalabilidad","Escalabilidad"],
       ["diferencia","Diferencia numérica"]]) {
@@ -371,20 +393,22 @@
       const acc=learningDifference(m,e,"accuracy_pct").difference;
       return mse===null && acc===null ? [] : [[models[m][0],fmt(e),fmt(mse,5),fmt(acc,5)]];
     }));
-    details("Diferencia numérica respecto a Sequential",
+    details("Diferencia numérica respecto a Secuencial",
       ["Implementación","Época","|Δ MSE|","|Δ accuracy| (pp)"],differences);
-    const profile=section(view,"cpu","Perfilado CPU","IPC relaciona instrucciones y ciclos. Los contadores de perf de proceso completo incluyen la preparación y se obtienen aparte del tiempo de entrenamiento.");
+    const profile=section(view,"cpu","Perfilado CPU","El IPC indica cuántas instrucciones se completan por ciclo. Los contadores de perf cubren el proceso completo, incluida la preparación. El cronómetro del entrenamiento se registra aparte.");
     table(profile,["Métrica","Valor medio","Unidad"],cpuMetrics.map(([k,label,unit])=>[label,fmt(cpuProfile("sequential",k)),unit]));
+    if (!c?.roofline?.length)
+      profile.append(el("p","method","Secuencial aparecerá en el Roofline de CPU cuando estén disponibles las operaciones FP64 y los bytes IMC para 10 000 imágenes y 30 épocas, junto con techos compatibles."));
     if (c?.profiling?.length && cpuProfile("sequential","gflops")===null) {
-      profile.append(el("p","method","Para recoger GFLOP/s en el P-core compatible, ejecuta make profile-sequential CPU=0 PERF_FP64=1 y actualiza el reporte."));
+      profile.append(el("p","method","El perfil actual no incluye los contadores FP64 necesarios para calcular los GFLOP/s."));
     }
     if (c?.profiling?.length && ["ancho_banda_GB_s","intensidad_flop_byte"].some(key=>cpuProfile("sequential",key)===null)) {
-      profile.append(el("p","method","El ancho de banda y la intensidad de DRAM requieren una medición válida de bytes transferidos."));
+      profile.append(el("p","method","Faltan bytes de DRAM válidos para calcular el ancho de banda y la intensidad aritmética."));
     }
     counterSource(profile,c);
-    if (!c?.profiling?.length) empty(profile,"Esta campaña aún no tiene un perfil válido. Ejecuta make profile-sequential CPU=0 si esa CPU está disponible y luego make report.");
+    if (!c?.profiling?.length) empty(profile,"Todavía no hay un perfil de CPU registrado para esta campaña.");
     const stability=section(view,"estabilidad","Estabilidad de las mediciones",
-      "Cada barra corresponde a una repetición de la carga principal.");
+      "La línea une los tiempos en el orden en que se midieron. La media y el intervalo de confianza resumen la variación entre corridas.");
     const r=summary("sequential");
     const low=scaled(r,"tiempo_total_ic95_inferior",.001), high=scaled(r,"tiempo_total_ic95_superior",.001);
     metrics(stability,[["Media",indicator(scaled(r,"tiempo_total_media_ms",.001),"s")],
@@ -392,25 +416,34 @@
       ["Desviación muestral",indicator(scaled(r,"tiempo_total_desviacion_ms",.001),"s")],
       ["IC95",low===null ? "—" : `${fmt(low)}–${fmt(high)} s`],["Repeticiones",fmt(r?.repeticiones)]]);
     const plots=grid(stability);
-    chart(plots,{title:"Tiempo de entrenamiento por repetición",xLabel:"Repetición",yLabel:"Tiempo de entrenamiento (s)",
-      bars:(c?.rows||[]).map(v=>({label:v.repeticion,y:scaled(v,"tiempo_total_ms",.001),color:models.sequential[1]}))});
+    chart(plots,{title:"Tiempo de entrenamiento secuencial por repetición",xLabel:"Repetición",yLabel:"Tiempo de entrenamiento (s)",
+      series:[{...implementation("sequential",(c?.rows||[])
+        .map(row=>({x:+row.repeticion,y:scaled(row,"tiempo_total_ms",.001)}))
+        .sort((a,b)=>a.x-b.x)),baseline:false}]});
 
   }
   function roofline(view,model) {
-    const eligible=model==="gpu"?["sequential","simd","gpu"]:["sequential","simd"];
-    const title=model==="gpu"?"Modelo Roofline de CPU y GPU":"Modelo Roofline de CPU";
+    const eligible=model==="gpu"?["gpu"]:["sequential","simd"];
+    const title=model==="gpu"?"Modelo Roofline de GPU":"Modelo Roofline de CPU";
     const roof=section(view,"roofline",title,
-      "La envolvente es min(pico aritmético, ancho de banda × intensidad). Los techos y puntos requieren el mismo alcance de memoria y precisión.");
+      "Para cada intensidad, el modelo toma el menor de dos límites: el pico de cómputo y el ancho de banda pico multiplicado por la intensidad. Los puntos y los techos se comparan con la misma precisión y el mismo alcance de memoria.");
     const fields=["intensidad_flop_byte","gflops","pico_gflops","pico_GB_s"];
     const entries=eligible.flatMap(k=>(main[k]?.roofline||[]).filter(r=>fields.every(f=>numeric(r[f])>0))
       .map(r=>({k,r})));
-    const signatures=[...new Set(entries.map(({r})=>JSON.stringify([r.alcance_memoria,r.precision])))];
+    const signatures=[...new Set(entries.map(({r})=>JSON.stringify([r.alcance_memoria,r.precision,r.nivel_memoria || "DRAM"])))];
     const selected=signatures.find(sig=>entries.some(({k,r})=>k===model &&
-      JSON.stringify([r.alcance_memoria,r.precision])===sig && r.alcance_memoria && r.precision));
-    const comparable=entries.filter(({r})=>JSON.stringify([r.alcance_memoria,r.precision])===selected);
-    if (!comparable.length) {empty(roof,"Pendiente de puntos experimentales y techos compatibles.");return;}
+      JSON.stringify([r.alcance_memoria,r.precision,r.nivel_memoria || "DRAM"])===sig && r.alcance_memoria && r.precision)) ?? signatures[0];
+    const comparable=entries.filter(({r})=>JSON.stringify([r.alcance_memoria,r.precision,r.nivel_memoria || "DRAM"])===selected);
+    if (!comparable.length) {empty(roof,"La gráfica estará disponible cuando haya puntos medidos y techos compatibles.");return;}
+    if (comparable[0].r.alcance_memoria==="DRAM sistema") {
+      roof.append(el("p","method","Los contadores IMC miden todos los bytes físicos que pasan por la DRAM del sistema durante cada corrida."));
+      if (model==="gpu") {
+        roof.append(el("p","method","Cada punto de GPU usa los FLOP estimados de train y el tiempo de la ejecución completa. La intensidad cambia entre corridas cuando cambia el tráfico total de DRAM."));
+        roof.append(el("p","method","El microbenchmark del techo lanza 32 768 work-items. El kernel train trabaja con un solo grupo de 128, así que la eficiencia se interpreta frente a una carga con mayor paralelismo."));
+      }
+    }
     const intensities=comparable.flatMap(({r})=>[+r.intensidad_flop_byte,r.pico_gflops/r.pico_GB_s]);
-    const x0=Math.min(...intensities)/3, x1=Math.max(...intensities)*3;
+    const xMax=Math.max(...intensities)*1.1;
     const series=[];
     for (const k of eligible) {
       const results=comparable.filter(item=>item.k===k).map(item=>item.r);
@@ -418,22 +451,35 @@
       const {pico_gflops:peak,pico_GB_s:bw}=results[0];
       const same=results.filter(r=>+r.pico_gflops===+peak && +r.pico_GB_s===+bw);
       series.push({name:"Techo · "+models[k][0],color:models[k][1],theory:true,
-        values:[x0,peak/bw,x1].map(x=>({x,y:Math.min(peak,bw*x)}))});
+        values:[0,peak/bw,xMax].map(x=>({x,y:Math.min(peak,bw*x)}))});
       series.push({...implementation(k,same.map(r=>({x:+r.intensidad_flop_byte,y:+r.gflops}))),scatter:true});
     }
-    chart(roof,{title,xLabel:"Intensidad aritmética (FLOP/byte, log)",
-      yLabel:"Rendimiento (GFLOP/s, log)",log:true,series});
+    chart(grid(roof),{title,xLabel:"Intensidad aritmética (FLOP/byte)",
+      yLabel:"Rendimiento (GFLOP/s)",ticks:Array.from({length:5},(_,i)=>xMax*i/4),series});
+    const diagnostic=comparable.filter(({r})=>numeric(r.eficiencia_roofline_pct)!==null);
+    if (diagnostic.length) roof.append(el("p","method","Memory bound y Compute bound indican qué techo es menor para la intensidad de cada corrida. Para confirmar qué limita el entrenamiento hacen falta mediciones adicionales."));
+    if (diagnostic.length) {
+      const container=el("details","scalability-details");
+      container.append(el("summary","","Ver eficiencia Roofline por repetición"));
+      roof.append(container);
+      table(container,["Implementación","Repetición","Transición (FLOP/byte)","Región predicha","Eficiencia (%)"],
+        diagnostic.map(({k,r})=>[models[k][0],r.repeticion_perfil,fmt(r.punto_transicion),
+          r.region_roofline,fmt(r.eficiencia_roofline_pct)]));
+    }
   }
   function simd(view) {
     const profile=section(view,"vectorizacion","Vectorización y comportamiento de memoria",
-      "Los kernels AVX2 trabajan con cuatro elementos FP64 por vector. La fracción vectorizada requiere distinguir operaciones escalares y empaquetadas. Ciclos, IPC y caché ayudan a interpretar su efecto frente a Sequential.");
+      "AVX2 puede trabajar con cuatro valores FP64 por vector. Los contadores distinguen operaciones escalares y vectoriales. Los ciclos, el IPC y los fallos de caché ayudan a comparar CPU SIMD con Secuencial.");
     const seqRows=main.sequential?.profiling || [], simdRows=main.simd?.profiling || [];
     const sameScope=compatibleCpu(seqRows[0],simdRows[0]);
     const compare=(m,k)=>{
       if (["ancho_banda_GB_s","intensidad_flop_byte"].includes(k)) {
-        const seq=main.sequential?.contadores || [], simd=main.simd?.contadores || [];
-        const scope=row=>row && JSON.stringify([row.fuente,row.alcance_memoria,row.precision]);
-        return m==="simd" || (scope(seq[0]) && scope(seq[0])===scope(simd[0]))
+        const sample=model=>[...(main[model]?.profiling || []),...(main[model]?.contadores || [])]
+          .find(row=>numeric(row[k])!==null && row.alcance_memoria);
+        const scope=row=>row && JSON.stringify([row.fuente_memoria || row.fuente,row.alcance_memoria,
+          row.nivel_memoria || "DRAM",row.precision]);
+        const seq=scope(sample("sequential")), simd=scope(sample("simd"));
+        return m==="simd" || (seq && seq===simd)
           ? cpuProfile(m,k) : null;
       }
       return m==="simd" || sameScope ? cpuProfile(m,k) : null;
@@ -448,14 +494,14 @@
     ]) chart(charts,{title,xLabel:"Implementación",yLabel:unit,
       bars:["sequential","simd"].map(m=>({label:models[m][0],color:models[m][1],y:compare(m,k)}))});
     const complementary=cpuMetrics.filter(([k])=>["ipc","fallos_cache","ancho_banda_GB_s","intensidad_flop_byte"].includes(k));
-    table(profile,["Métrica","Unidad","Sequential","CPU SIMD"],complementary.map(([k,label,unit])=>
+    table(profile,["Métrica","Unidad","Secuencial","CPU SIMD"],complementary.map(([k,label,unit])=>
       [label,unit,fmt(compare("sequential",k)),fmt(compare("simd",k))]));
     counterSource(profile,main.simd);
-    if (!sameScope) empty(profile,"Comparación CPU pendiente de perfiles con la misma afinidad, PMU y alcance.");
+    if (!sameScope) empty(profile,"La comparación directa requiere perfiles en el mismo núcleo, con la misma unidad de monitoreo y el mismo alcance.");
     const plots=grid(profile);
-    for (const [key,title,unit] of [["instrucciones","Instrucciones retiradas según imágenes","Instrucciones"],
-      ["gflops","Rendimiento aritmético según imágenes","GFLOP/s"],
-      ["tasa_fallos_cache_pct","Tasa de fallos de caché según imágenes","Fallos (%)"]])
+    for (const [key,title,unit] of [["instrucciones","Instrucciones retiradas según la cantidad de imágenes","Instrucciones"],
+      ["gflops","Rendimiento aritmético según la cantidad de imágenes","GFLOP/s"],
+      ["tasa_fallos_cache_pct","Tasa de fallos de caché según la cantidad de imágenes","Fallos (%)"]])
       chart(plots,{title,xLabel:"Cantidad de imágenes",yLabel:unit,
         series:["sequential","simd"].map(m=>implementation(m,sizeProfile(m,key).map(p=>{
           const first=model=>(scaling[model]?.profiling || []).find(r=>+r.imagenes_por_epoca===p.x);
@@ -466,28 +512,42 @@
   function gpu(view) {
     const meta=main.gpu?.metadata || {};
     const kernel=section(view,"kernels","Lanzamiento y ejecución de kernels",
-      (meta.gpu_modelo?meta.gpu_modelo+" · ":"")+"OpenCL · kernel train. El tiempo de encolado en el host, la espera y la ejecución describen intervalos distintos.");
+      (meta.gpu_modelo?meta.gpu_modelo+" · ":"")+"OpenCL registra cuánto tarda el kernel train en ejecutarse. También se mide cuánto tarda el host en enviar cada lanzamiento a la cola.");
     const rows=main.gpu?.kernels || [], counters=main.gpu?.contadores || [];
     counterSource(kernel,main.gpu);
     const plots=grid(kernel), names=[...new Set([...rows,...counters].map(r=>r.kernel))].filter(Boolean);
-    for (const [k,title,unit] of [["tiempo_acumulado_s","Tiempo acumulado por kernel","Tiempo (s)"],
-      ["lanzamiento_host_us","Costo promedio de lanzamiento","Tiempo (µs/kernel)"],
-      ["ocupacion_pct","Ocupación por kernel","Ocupación (%)"]]) {
+    for (const [k,title,unit] of [["tiempo_acumulado_s","Tiempo acumulado de ejecución por kernel","Tiempo (s)"],
+      ["lanzamiento_host_us","Tiempo medio de envío del kernel a la cola","Tiempo (µs/kernel)"],
+      ["ocupacion_pct","Ocupación de la GPU por kernel","Ocupación (%)"]]) {
       chart(plots,{title,xLabel:"Kernel",yLabel:unit,axisMax:k==="ocupacion_pct"?100:undefined,bars:names.map(label=>({
         label,y:mean(rows.filter(r=>r.kernel===label),k) ?? mean(counters.filter(r=>r.kernel===label),k),color:models.gpu[1]
       }))});
     }
-    if (!rows.length) empty(kernel,"Ejecuta make profile-gpu para medir los tiempos de OpenCL.");
+    if (!rows.length) empty(kernel,"Todavía no hay tiempos de ejecución OpenCL para esta campaña.");
     if (mean(rows,"ocupacion_pct")===null && mean(counters,"ocupacion_pct")===null) {
-      kernel.append(el("p","method","La ocupación se muestra cuando se importa un contador compatible de GPU."));
+      kernel.append(el("p","method","La ocupación estará disponible cuando se importe una medición compatible de la GPU."));
     }
     table(kernel,["Kernel","Invocaciones","Media (µs)","GB/s","FLOP/byte","GFLOP/s"],names.map(name=>{
       const sample=rows.filter(r=>r.kernel===name);
-      return [name,...["lanzamientos","tiempo_promedio_us","ancho_banda_GB_s","intensidad_flop_byte","gflops"]
-        .map(k=>fmt(mean(sample,k) ?? mean(counters.filter(r=>r.kernel===name),k)))];
+      const measured=counters.filter(r=>r.kernel===name);
+      const gflops=mean(measured,"gflops") ?? mean(sample,"gflops");
+      const estimate=mean(sample,"gflops_estimados");
+      return [name,...["lanzamientos","tiempo_promedio_us","ancho_banda_GB_s","intensidad_flop_byte"]
+        .map(k=>fmt(mean(sample,k) ?? mean(measured,k))),
+        gflops===null && estimate!==null ? fmt(estimate)+" (estimado)" : fmt(gflops)];
     }));
+    const logical=main.gpu?.analitico || [];
+    if (logical.length) table(kernel,["Modelo analítico de train","Bytes leídos","Bytes escritos","FLOP/byte lógico"],
+      [["Memoria global OpenCL",fmt(mean(logical,"bytes_lectura_logicos")),fmt(mean(logical,"bytes_escritura_logicos")),
+        fmt(mean(logical,"intensidad_logica_flop_byte"))]]);
     const memory=section(view,"memoria","Ocupación y memoria",
-      "La ocupación requiere contadores compatibles. En memoria compartida, los bytes útiles y las transferencias explícitas describen alcances distintos del tráfico físico.");
+      "Los contadores IMC registran el tráfico físico de la memoria compartida del sistema. Los bytes que usa el kernel y las transferencias explícitas describen el trabajo a otros niveles.");
+    const endToEnd=main.gpu?.end_to_end || [];
+    if (endToEnd.length) {
+      table(memory,["Alcance","Tiempo (s)","GFLOP/s estimados","GB/s","FLOP/byte estimados"],
+        [["GPU end-to-end · DRAM del sistema",...["intervalo_s","gflops","ancho_banda_GB_s","intensidad_flop_byte"]
+          .map(key=>fmt(mean(endToEnd,key)))]]);
+    }
     const fields=[["kernel_s","Ejecución"],["coordinacion_s","Coordinación"],
       ["transferencias_s","Transferencias"],["sincronizacion_otros_s","Sincronización y otros"]];
     const timings=[...(main.gpu?.profiling||[]),...counters].filter(r=>r.intervalos_excluyentes==="1" &&
@@ -496,7 +556,7 @@
     if (timings.length) {
       const figure=el("figure","stacked"), bar=el("div","stacked-bar"), legend=el("ul","legend");
       const colors=["#227e78","#71569a","#aa5429","#536779"];
-      figure.append(el("figcaption","","Distribución del tiempo de GPU (%)"));
+      figure.append(el("figcaption","","Distribución porcentual del tiempo de GPU"));
       fields.forEach(([k,label],i)=>{
         const pct=100*mean(timings.map(r=>({fraction:r[k]/r.tiempo_total_s})),"fraction");
         const segment=el("span");
@@ -512,36 +572,36 @@
     const latency=mean(counters,"latencia_memoria_ns");
     if (latency!==null) metrics(memory,[["Latencia de memoria",indicator(latency,"ns")]]);
     const scale=grid(memory);
-    for (const [k,title,unit] of [["overhead_lanzamiento_pct","Sobrecosto relativo de lanzamiento","Overhead (%)"],
-      ["gflops","Rendimiento aritmético según imágenes","GFLOP/s"],
-      ["ancho_banda_GB_s","Ancho de banda según imágenes","GB/s"]]) profileTrend(scale,"gpu",title,k,unit);
+    for (const [k,title,unit] of [["overhead_lanzamiento_pct","Porcentaje del tiempo dedicado a enviar kernels","Overhead (%)"],
+      ["gflops","Rendimiento aritmético según la cantidad de imágenes","GFLOP/s"],
+      ["ancho_banda_GB_s","Ancho de banda de memoria según la cantidad de imágenes","GB/s"]]) profileTrend(scale,"gpu",title,k,unit);
     roofline(view,"gpu");
   }
   function fpga(view) {
     const c=main.fpga, p=c?.profiling || [], recorded=c || scaling.fpga, resource=recorded?.resources?.[0];
     const hw=section(view,"hardware","Hardware y perfil del acelerador",
-      "Craft21 coordina la red con pesos en Q20. Los ciclos BUSY describen la actividad del acelerador, que también incluye esperas.");
-    metrics(hw,[["Dispositivo",recorded?.metadata.cable],["Lanes",fmt(summary("fpga")?.unidades_paralelas)],
+      "Craft21 coordina el entrenamiento con pesos de punto fijo Q20. El contador BUSY registra los ciclos en que el acelerador está ocupado, incluidas las esperas.");
+    metrics(hw,[["Dispositivo","DE1-SoC · Altera Cyclone V 5CSEMA5F31C6N"],["Lanes",fmt(summary("fpga")?.unidades_paralelas)],
       ["Ciclos totales de Craft21",fmt(mean(p,"ciclos_totales"))],
       ["Actividad BUSY",indicator(mean(p,"utilizacion_acelerador_pct"),"%")]]);
     const phase=section(view,"fases","Costo por fase",
-      "Los contadores compatibles del historial se suman por corrida. Esto permite localizar el mayor costo entre carga, propagación y actualización.");
+      "La gráfica suma los ciclos de cada fase por corrida. Así se puede ver cuánto cuesta leer las muestras, propagar las activaciones y actualizar los pesos.");
     const phases=["loadx","forward","delta","backward","update"];
-    chart(grid(phase),{title:"Ciclos de ejecución por fase del entrenamiento",xLabel:"Fase del entrenamiento",
+    chart(grid(phase),{title:"Ciclos de reloj por fase del entrenamiento en FPGA",xLabel:"Fase del entrenamiento",
       yLabel:"Ciclos de reloj",bars:phases.map(k=>({label:k.toUpperCase(),y:mean(p,"ciclos_"+k),color:models.fpga[1]}))});
-    if (!p.length) empty(phase,"Sin perfil de una campaña FPGA completa de 10 000 imágenes × 30 épocas.");
+    if (!p.length) empty(phase,"Todavía no hay un perfil completo de FPGA para 10 000 imágenes y 30 épocas.");
     const memory=section(view,"sdram","Memoria SDRAM",
-      "LOADX mide la carga efectiva de una imagen y su etiqueta. El ancho de banda usa 785 bytes útiles por muestra. La latencia corresponde a una imagen completa.");
+      "Durante el entrenamiento, LOADX lee de SDRAM una imagen ya cargada y su etiqueta. El ancho de banda se calcula con los 785 bytes útiles de cada muestra y el tiempo se expresa por imagen.");
     metrics(memory,[["Ancho de banda útil",indicator(mean(p,"ancho_banda_sdram_MB_s"),"MB/s")],
       ["Tiempo efectivo de carga",indicator(mean(p,"tiempo_carga_imagen_ms"),"ms/img")]]);
     const trend=section(view,"escala","Comportamiento del acelerador según imágenes",
-      `Experimento B · ${scalabilityEpochs} épocas. Los ciclos y LOADX se obtienen del mismo historial sin instrumentación adicional.`);
+      `El experimento B mantiene ${scalabilityEpochs} épocas y cambia la cantidad de imágenes. Los ciclos por imagen y el ancho de banda de LOADX salen del mismo historial de la FPGA.`);
     const plots=grid(trend);
-    for (const [key,title,unit] of [["ciclos_por_imagen","Costo promedio de procesamiento por imagen","Ciclos/imagen"],
-      ["ancho_banda_sdram_MB_s","Ancho de banda efectivo de SDRAM","MB/s"]]) profileTrend(plots,"fpga",title,key,unit);
+    for (const [key,title,unit] of [["ciclos_por_imagen","Ciclos medios de procesamiento por imagen en FPGA","Ciclos/imagen"],
+      ["ancho_banda_sdram_MB_s","Ancho de banda efectivo de SDRAM según la carga","MB/s"]]) profileTrend(plots,"fpga",title,key,unit);
     if (!plots.children.length) empty(trend);
     const physical=section(view,"recursos","Recursos físicos",
-      "La ocupación se toma del Fitter del SOF registrado en la campaña. Fmax y la frecuencia operativa describen magnitudes distintas.");
+      "El informe de Quartus indica cuántos recursos ocupa el diseño que se usó en la campaña. La frecuencia de operación es la de la corrida y Fmax es la máxima que estimó Quartus.");
     metrics(physical,[["Frecuencia de operación",indicator(scaled(resource,"frecuencia_hz",1e-6),"MHz")],
       ["Fmax de Quartus",indicator(numeric(resource?.fmax_core_mhz),"MHz")]]);
     for (const [name,key] of [["ALM","alm"],["Registros","registros"],["M10K","m10k"],["DSP","dsp"]]) {
@@ -556,7 +616,7 @@
       physical.append(entry);
     }
     const jtag=section(view,"jtag","Comunicación Virtual JTAG",
-      "La carga de MNIST ocurre una vez cuando se necesita. Restauración, configuración y recuperación se miden por corrida fuera del tiempo de entrenamiento.");
+      "Cuando se carga MNIST, el tiempo de escritura por JTAG se registra aparte de la lectura de verificación. La restauración, la configuración y la recuperación de resultados se miden fuera del entrenamiento.");
     table(jtag,["Operación","Frecuencia","Tiempo (s)"],[
       ["Carga inicial de MNIST","Una vez por carga","mnist_carga"],
       ["Restauración y configuración","Media por repetición","restauracion_y_configuracion"],
@@ -570,7 +630,7 @@
   function learningHero(title) {
     const hero=el("div","problem-hero learning-hero"), copy=el("div","hero-copy");
     copy.append(el("p","eyebrow hero-eyebrow","Aprendizaje automático"),
-      el("h2","view-title",title),el("p","hero-description","Una red neuronal aprende a reconocer dígitos de MNIST."));
+      el("h2","view-title",title),el("p","hero-description","El experimento compara cuatro formas de entrenar la misma red neuronal para reconocer dígitos manuscritos de MNIST."));
     const art=el("div","hero-art"), canvas=el("canvas");
     canvas.setAttribute("role","img");
     canvas.setAttribute("aria-label","Red neuronal de cuatro capas con señales que avanzan hacia la salida");

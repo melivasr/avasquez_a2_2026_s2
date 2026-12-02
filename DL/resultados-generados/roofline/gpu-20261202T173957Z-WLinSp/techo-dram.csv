@@ -1,0 +1,2 @@
+cpu,precision,alcance_memoria,intervalo_s,bytes_lectura,bytes_escritura,bytes_dram,pico_GB_s
+,FP64,DRAM sistema,0.578731435,20271354348,10608569221,30879923569,53.35795103129312
