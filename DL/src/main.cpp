@@ -37,6 +37,10 @@ int run(int argc, char** argv) {
     double learning_rate = 0.1;
     const int num_muestras = dl::env_int("DL_SAMPLES", 1000);
     const int epochs = (argc > 1) ? dl::integer(argv[1]) : 1000;
+    // Ancho de las capas ocultas (por defecto 784-128-64-10); permite barrer
+    // el tamaño del problema en los experimentos de escalabilidad.
+    const int H1 = dl::env_int("DL_H1", 128);
+    const int H2 = dl::env_int("DL_H2", 64);
     double mse_promedio = 0.0;
     int conteo_clases[10] = {0};
 
@@ -44,21 +48,21 @@ int run(int argc, char** argv) {
     // PESOS Y SESGOS
     // =========================================
 
-    MatrixXd W1 = MatrixXd::Random(128, 784) * 0.1;
-    VectorXd b1 = VectorXd::Zero(128);
+    MatrixXd W1 = MatrixXd::Random(H1, 784) * 0.1;
+    VectorXd b1 = VectorXd::Zero(H1);
 
-    MatrixXd W2 = MatrixXd::Random(64, 128) * 0.1;
-    VectorXd b2 = VectorXd::Zero(64);
+    MatrixXd W2 = MatrixXd::Random(H2, H1) * 0.1;
+    VectorXd b2 = VectorXd::Zero(H2);
 
-    MatrixXd W3 = MatrixXd::Random(10, 64) * 0.1;
+    MatrixXd W3 = MatrixXd::Random(10, H2) * 0.1;
     VectorXd b3 = VectorXd::Zero(10);
 
     // Igual que CMP/SMT: reservar el estado antes de medir el entrenamiento.
-    VectorXd a1 = VectorXd::Zero(128);
-    VectorXd a2 = VectorXd::Zero(64);
+    VectorXd a1 = VectorXd::Zero(H1);
+    VectorXd a2 = VectorXd::Zero(H2);
     VectorXd a3 = VectorXd::Zero(10);
-    VectorXd dZ1 = VectorXd::Zero(128);
-    VectorXd dZ2 = VectorXd::Zero(64);
+    VectorXd dZ1 = VectorXd::Zero(H1);
+    VectorXd dZ2 = VectorXd::Zero(H2);
     VectorXd dZ3 = VectorXd::Zero(10);
 
     // =========================================
@@ -103,19 +107,19 @@ int run(int argc, char** argv) {
 
             const VectorXd& x = sample.x;
 
-            // ---------- FORWARD capa 1 (filas de W1: 784 -> 128) ----------
-            for (int i = 0; i < 128; i++) {
+            // ---------- FORWARD capa 1 (filas de W1: 784 -> H1) ----------
+            for (int i = 0; i < H1; i++) {
                 double z = W1.row(i).dot(x) + b1(i);
                 a1(i) = sigmoid(z);
             }
 
-            // ---------- FORWARD capa 2 (filas de W2: 128 -> 64) ----------
-            for (int i = 0; i < 64; i++) {
+            // ---------- FORWARD capa 2 (filas de W2: H1 -> H2) ----------
+            for (int i = 0; i < H2; i++) {
                 double z = W2.row(i).dot(a1) + b2(i);
                 a2(i) = sigmoid(z);
             }
 
-            // ---------- FORWARD capa 3 (filas de W3: 64 -> 10) ----------
+            // ---------- FORWARD capa 3 (filas de W3: H2 -> 10) ----------
             for (int i = 0; i < 10; i++) {
                 double z = W3.row(i).dot(a2) + b3(i);
                 a3(i) = sigmoid(z);
@@ -131,7 +135,7 @@ int run(int argc, char** argv) {
 
             // ---------- BACKPROP capa 2 y actualizar columnas de W3 ----------
             // Leer cada columna anterior antes de actualizarla conserva SGD.
-            for (int j = 0; j < 64; j++) {
+            for (int j = 0; j < H2; j++) {
                 double dA2 = W3.col(j).dot(dZ3);
                 dZ2(j) = dA2 * a2(j) * (1.0 - a2(j));
                 for (int i = 0; i < 10; i++) {
@@ -141,17 +145,17 @@ int run(int argc, char** argv) {
             }
 
             // ---------- BACKPROP capa 1 y actualizar columnas de W2 ----------
-            for (int k = 0; k < 128; k++) {
+            for (int k = 0; k < H1; k++) {
                 double dA1 = W2.col(k).dot(dZ2);
                 dZ1(k) = dA1 * a1(k) * (1.0 - a1(k));
-                for (int i = 0; i < 64; i++) {
+                for (int i = 0; i < H2; i++) {
                     W2(i, k) -= learning_rate * (dZ2(i) * a1(k));
                 }
                 b1(k) -= learning_rate * dZ1(k);
             }
 
             // ---------- ACTUALIZAR W1 por filas ----------
-            for (int i = 0; i < 128; i++) {
+            for (int i = 0; i < H1; i++) {
                 for (int j = 0; j < 784; j++) {
                     W1(i, j) -= learning_rate * (dZ1(i) * x(j));
                 }
@@ -188,14 +192,17 @@ int run(int argc, char** argv) {
             end - start
         );
 
-    guardar("../data/params/W1.txt", W1);
-    guardar("../data/params/b1.txt", b1.transpose());
+    // DL_NOSAVE=1 evita sobrescribir ../data/params (usado por los scripts de medicion)
+    if (!std::getenv("DL_NOSAVE")) {
+        guardar("../data/params/W1.txt", W1);
+        guardar("../data/params/b1.txt", b1.transpose());
 
-    guardar("../data/params/W2.txt", W2);
-    guardar("../data/params/b2.txt", b2.transpose());
+        guardar("../data/params/W2.txt", W2);
+        guardar("../data/params/b2.txt", b2.transpose());
 
-    guardar("../data/params/W3.txt", W3);
-    guardar("../data/params/b3.txt", b3.transpose());
+        guardar("../data/params/W3.txt", W3);
+        guardar("../data/params/b3.txt", b3.transpose());
+    }
 
     dl::finish(W1, b1, W2, b2, W3, b3);
     uint64_t h = CHECKSUM_INICIAL;
