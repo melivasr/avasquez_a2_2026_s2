@@ -279,11 +279,13 @@
     const diff=section(view,"diferencia","Diferencia numérica",
       "Sequential aporta la referencia de cada época. Cada curva muestra la diferencia absoluta de la otra implementación. Accuracy se compara en puntos porcentuales.");
     const differences=grid(diff);
-    for (const [key,title,unit] of [["mse","Diferencia absoluta del MSE respecto a Sequential","Diferencia absoluta del MSE"],
-      ["accuracy_pct","Diferencia de exactitud respecto a Sequential","Diferencia absoluta (pp)"]]) {
+    for (const [key,title,unit,axisMax] of [
+      ["mse","Diferencia absoluta del MSE respecto a Sequential","Diferencia absoluta del MSE",.00002],
+      ["accuracy_pct","Diferencia de exactitud respecto a Sequential","Diferencia absoluta (pp)",.1],
+    ]) {
       chartByModel(differences,title,"Época",unit,m=>m==="sequential"?[]:points.map(x=>({
         x,y:learningDifference(m,x,key).difference,
-      })));
+      })),{axisMax,roundedY:true});
     }
     if (!differences.children.length) empty(diff,"La evolución de diferencias requiere campañas compatibles de Sequential y otra implementación.");
     const comparisons=keys.slice(1).flatMap(model=>points.flatMap(epoch=>{
