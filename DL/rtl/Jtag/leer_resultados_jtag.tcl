@@ -67,6 +67,7 @@ proc leer_perfil {instancia limite} {
 }
 
 proc exportar_historial {ruta instancia limite resultado perfil estado} {
+    set inicio [clock microseconds]
     device_virtual_ir_shift -instance_index $instancia -ir_value 3 -no_captured_ir_value
     set epocas [leer_registro $instancia 20 $limite]
     set imagenes [leer_registro $instancia 21 $limite]
@@ -93,6 +94,8 @@ proc exportar_historial {ruta instancia limite resultado perfil estado} {
     if {[leer_registro $instancia 0x18 $limite] != $estado} {
         error "La captura cambió durante la lectura de épocas"
     }
+    puts [format "Historial JTAG: %d bytes, %.6f s" \
+        [expr {40*$epocas}] [expr {([clock microseconds]-$inicio)/1e6}]]
     set total [dict get $resultado ciclos]
     puts "Configuración ejecutada: $epocas época(s), $imagenes imagen(es) por época"
     set archivo [open $ruta w]
@@ -113,7 +116,7 @@ proc exportar_historial {ruta instancia limite resultado perfil estado} {
 }
 
 # El mismo IR consulta el estado y lee todos los destinos.
-proc leer_por_jtag {cable dispositivo instancia limite csv checksum binario lfsr} {
+proc leer_por_jtag {cable dispositivo instancia limite csv checksum binario lfsr automatizado} {
     unset -nocomplain ::jtag_etiqueta ::jtag_reversa
     open_device -hardware_name $cable -device_name $dispositivo
     try {
@@ -123,14 +126,20 @@ proc leer_por_jtag {cable dispositivo instancia limite csv checksum binario lfsr
             set plazo [expr {[clock milliseconds] + $limite}]
             while {[clock milliseconds] < $plazo} {
                 try {
-                    set estado [leer_registro $instancia 0x18 $limite]
+                    if {$automatizado} {
+                        set control [leer_registro $instancia 0x1b $limite]
+                        if {($control >> 8) != 0xc42103} {error "RUN_CONTROL incompatible"}
+                        set estado [expr {0xc4210200 | ($control & 255)}]
+                    } else {
+                        set estado [leer_registro $instancia 0x18 $limite]
+                    }
                 } trap {CRAFT21 OCUPADO} {} {
                     after 20
                     continue
                 }
                 if {($estado >> 8) != 0xc42102} {error "Versión de RUN_STATE incompatible"}
                 if {!($estado & 1)} {
-                    after 20
+                    after [expr {$automatizado ? 100 : 20}]
                     continue
                 }
                 set resultado [leer_resultado $instancia $limite $estado]
@@ -384,7 +393,7 @@ proc transferir_idx {instancia limite ruta cabecera cantidad leer} {
     }
 }
 
-proc cargar_dataset_sdram {instancia limite directorio cantidad} {
+proc cargar_dataset_sdram {instancia limite directorio cantidad {verificar 0}} {
     comprobar_sdram $instancia $limite
     set pixeles [file join $directorio train-images-idx3-ubyte]
     set etiquetas [file join $directorio train-labels-idx1-ubyte]
@@ -408,9 +417,20 @@ proc cargar_dataset_sdram {instancia limite directorio cantidad} {
     foreach clase $clases {
         if {$clase > 9} {error "Etiqueta MNIST fuera de rango: $clase"}
     }
-    escribir_registro $instancia 0x21 $cantidad $limite
+    if {$verificar} {
+        if {([leer_registro $instancia 0x20 $limite] & 3) != 3 ||
+            [leer_registro $instancia 0x21 $limite] != $cantidad} {
+            error "SDRAM no tiene un dataset confirmado de $cantidad imágenes"
+        }
+        set operaciones {verificación}
+        set modos {1}
+    } else {
+        escribir_registro $instancia 0x21 $cantidad $limite
+        set operaciones {carga verificación}
+        set modos {0 1}
+    }
     set total [expr {785*$cantidad}]
-    foreach operacion {carga verificación} leer {0 1} {
+    foreach operacion $operaciones leer $modos {
         escribir_registro $instancia 0x22 0 $limite
         set inicio [clock microseconds]
         if {$::jtag_modo eq "bloque"} {
@@ -428,11 +448,11 @@ proc cargar_dataset_sdram {instancia limite directorio cantidad} {
         puts [format "SDRAM %s: %d bytes, %.3f s, %.1f bytes/s" \
             $operacion $total $segundos [expr {$total/$segundos}]]
     }
-    escribir_registro $instancia 0x24 1 $limite
+    if {!$verificar} {escribir_registro $instancia 0x24 1 $limite}
     if {([leer_registro $instancia 0x20 $limite] & 3) != 3} {error "SDRAM no confirmó el dataset"}
 }
 
-proc configurar_experimento {cable dispositivo instancia limite epocas imagenes restaurar dataset cantidad prueba solo_carga} {
+proc configurar_experimento {cable dispositivo instancia limite epocas imagenes restaurar dataset cantidad prueba solo_carga reset iniciar verificar} {
     unset -nocomplain ::jtag_etiqueta ::jtag_reversa
     open_device -hardware_name $cable -device_name $dispositivo
     try {
@@ -440,6 +460,11 @@ proc configurar_experimento {cable dispositivo instancia limite epocas imagenes 
         try {
             set consulta [expr {$epocas eq "" && $imagenes eq "" && $restaurar eq "" && !$prueba && $dataset eq ""}]
             device_virtual_ir_shift -instance_index $instancia -ir_value 3 -no_captured_ir_value
+            if {$reset || $iniciar} {
+                set control [leer_registro $instancia 0x1b $limite]
+                if {($control >> 8) != 0xc42103} {error "RUN_CONTROL incompatible. Programe el SOF actualizado."}
+                if {$reset} {escribir_registro $instancia 0x1b 1 $limite}
+            }
             try {
                 set id [leer_registro $instancia 0 $limite]
             } trap {CRAFT21 OCUPADO} {mensaje opciones} {
@@ -464,10 +489,12 @@ proc configurar_experimento {cable dispositivo instancia limite epocas imagenes 
                 if {$max_imagenes > 2} {
                     set sdram [leer_registro $instancia 0x20 $limite]
                     set muestras [leer_registro $instancia 0x21 $limite]
-                    puts [format "SDRAM: lista=%d dataset válido=%d imágenes cargadas=%d" \
-                        [expr {$sdram & 1}] [expr {($sdram >> 1) & 1}] $muestras]
+                    puts [format "SDRAM_STATUS=0x%08X | lista=%d dataset válido=%d ocupada=%d | DATASET_SIZE=0x%08X | imágenes cargadas=%d" \
+                        $sdram [expr {$sdram & 1}] [expr {($sdram >> 1) & 1}] \
+                        [expr {($sdram >> 2) & 1}] $muestras $muestras]
                 }
                 set estado [leer_registro $instancia 0x18 $limite]
+                puts [format "Estado del sistema: 0x%08X" $estado]
                 if {$estado & 1} {mostrar_resultado [leer_resultado $instancia $limite $estado]} else {puts "Estado: ESPERA"}
                 return
             }
@@ -479,7 +506,7 @@ proc configurar_experimento {cable dispositivo instancia limite epocas imagenes 
                 if {![string is integer -strict $cantidad] || $cantidad < 1 || $cantidad > $max_imagenes} {
                     error "Indique --dataset-count 1..$max_imagenes"
                 }
-                cargar_dataset_sdram $instancia $limite $dataset $cantidad
+                cargar_dataset_sdram $instancia $limite $dataset $cantidad $verificar
                 puts "Dataset confirmado en SDRAM ($cantidad imágenes)."
                 return
             }
@@ -487,9 +514,12 @@ proc configurar_experimento {cable dispositivo instancia limite epocas imagenes 
                 ![string is integer -strict $imagenes] || $imagenes < 1 || $imagenes > $max_imagenes} {
                 error "Indique --epochs 1..$max_epocas y --images 1..$max_imagenes"
             }
+            if {[leer_registro $instancia 0x18 $limite] & 1} {
+                error "La corrida anterior ya terminó. Baje SW1, active y libere SW0 y vuelva a configurar. El RTL actual conserva el dataset confirmado en SDRAM."
+            }
             escribir_registro $instancia 0x14 0 $limite
             if {$max_imagenes > 2} {
-                if {$epocas*$imagenes > 200000} {error "Límite de 200000 muestras totales por corrida"}
+                if {$epocas*$imagenes > 300000} {error "Límite de 300000 muestras totales por corrida"}
                 if {$dataset ne ""} {
                     if {$cantidad eq ""} {set cantidad $imagenes}
                     if {![string is integer -strict $cantidad] || $cantidad < $imagenes || $cantidad > $max_imagenes} {
@@ -497,15 +527,19 @@ proc configurar_experimento {cable dispositivo instancia limite epocas imagenes 
                     }
                     cargar_dataset_sdram $instancia $limite $dataset $cantidad
                 }
-                if {([leer_registro $instancia 0x20 $limite] & 3) != 3 ||
-                    $imagenes > [leer_registro $instancia 0x21 $limite]} {
-                    error "Cargue y verifique el dataset con --load-dataset 1 antes de iniciar"
+                set sdram [leer_registro $instancia 0x20 $limite]
+                set muestras [leer_registro $instancia 0x21 $limite]
+                set diagnostico [format "SDRAM_STATUS=0x%08X DATASET_SIZE=0x%08X" $sdram $muestras]
+                if {($sdram & 1) == 0} {error "SDRAM sin inicializar. $diagnostico"}
+                if {($sdram & 2) == 0} {error "Dataset SDRAM sin confirmar. $diagnostico"}
+                if {$imagenes > $muestras} {
+                    error "Se solicitaron $imagenes imágenes y hay $muestras residentes. $diagnostico"
                 }
             } elseif {$dataset ne ""} {error "La revisión FPGA no tiene dataset SDRAM"}
             if {$restaurar ne ""} {
                 set inicio [clock microseconds]
                 restaurar_parametros $instancia $restaurar $limite
-                puts [format "Restauración JTAG: %.3f s (109588 palabras)" \
+                puts [format "Restauración JTAG: %.6f s (109588 palabras)" \
                     [expr {([clock microseconds]-$inicio)/1e6}]]
             }
             escribir_registro $instancia 0x15 $imagenes $limite
@@ -515,7 +549,13 @@ proc configurar_experimento {cable dispositivo instancia limite epocas imagenes 
                 [leer_registro $instancia 21 $limite] != $imagenes} {
                 error "La FPGA no confirmó la configuración"
             }
-            puts "Configuración verificada. Active SW1 para iniciar."
+            if {$iniciar} {
+                escribir_registro $instancia 0x1b 2 $limite
+                if {([leer_registro $instancia 0x1b $limite] & 9) == 0} {error "La FPGA no inició"}
+                puts "Configuración verificada. Corrida iniciada por JTAG."
+            } else {
+                puts "Configuración verificada. Active SW1 para iniciar."
+            }
         } finally {
             catch {device_virtual_ir_shift -instance_index $instancia -ir_value 0 -no_captured_ir_value}
             catch {device_unlock}
@@ -603,7 +643,7 @@ proc probar_orden_bits {} {
 proc ejecutar_lector {args} {
     if {$args eq "--self-test"} {probar_orden_bits; return}
     set opciones [dict create --csv "" --cable "" --dispositivo "" --instancia 0 --timeout-ms 5000 \
-                              --checksum 0 --epochs "" --images "" --restore "" --info 0 --expected "" --params-bin "" --lfsr-bin "" --dataset-dir "" --dataset-count "" --load-dataset 0 --sdram-test 0 --jtag-mode bloque]
+                              --checksum 0 --epochs "" --images "" --restore "" --info 0 --expected "" --params-bin "" --lfsr-bin "" --dataset-dir "" --dataset-count "" --load-dataset 0 --sdram-test 0 --jtag-mode bloque --reset-run 0 --start 0 --automated 0 --verify-dataset 0]
     if {[llength $args] % 2} {error "Use pares opción valor: [dict keys $opciones]"}
     foreach {opcion valor} $args {
         if {![dict exists $opciones $opcion]} {error "Opción desconocida: $opcion"}
@@ -629,6 +669,15 @@ proc ejecutar_lector {args} {
     set cantidad [dict get $opciones --dataset-count]
     set prueba [dict get $opciones --sdram-test]
     set solo_carga [dict get $opciones --load-dataset]
+    set reset [dict get $opciones --reset-run]
+    set iniciar [dict get $opciones --start]
+    set automatizado [dict get $opciones --automated]
+    set verificar [dict get $opciones --verify-dataset]
+    foreach valor [list $reset $iniciar $automatizado $verificar] {
+        if {$valor ni {0 1}} {error "Los controles JTAG requieren 0 o 1"}
+    }
+    if {$verificar && !$solo_carga} {error "--verify-dataset requiere --load-dataset 1"}
+    if {$iniciar && ($epocas eq "" || $restaurar eq "")} {error "--start requiere configuración y --restore"}
     if {$solo_carga ni {0 1}} {error "Use --load-dataset 0 o 1"}
     if {$solo_carga && ($dataset eq "" || $cantidad eq "" || $epocas ne "" ||
         $imagenes ne "" || $restaurar ne "" || $prueba || [dict get $opciones --info])} {
@@ -637,9 +686,9 @@ proc ejecutar_lector {args} {
     if {$prueba ni {0 1} || ($cantidad ne "" && $dataset eq "")} {
         error "Opciones SDRAM inválidas"
     }
-    if {[dict get $opciones --info] || $epocas ne "" || $imagenes ne "" || $restaurar ne "" || $dataset ne "" || $prueba} {
+    if {[dict get $opciones --info] || $epocas ne "" || $imagenes ne "" || $restaurar ne "" || $dataset ne "" || $prueba || $reset} {
         set comienzo [clock milliseconds]
-        configurar_experimento $cable $dispositivo $instancia $limite $epocas $imagenes $restaurar $dataset $cantidad $prueba $solo_carga
+        configurar_experimento $cable $dispositivo $instancia $limite $epocas $imagenes $restaurar $dataset $cantidad $prueba $solo_carga $reset $iniciar $verificar
         if {$epocas ne ""} {puts "Configuración y carga JTAG: [expr {([clock milliseconds]-$comienzo)/1000.0}] s"}
         return
     }
@@ -653,7 +702,7 @@ proc ejecutar_lector {args} {
         if {![regexp {^[0-9a-f]{16}$} $esperado]} {error "Checksum de referencia inválido"}
     }
     set comienzo [clock milliseconds]
-    set resultado [leer_por_jtag $cable $dispositivo $instancia $limite [dict get $opciones --csv] $checksum [dict get $opciones --params-bin] [dict get $opciones --lfsr-bin]]
+    set resultado [leer_por_jtag $cable $dispositivo $instancia $limite [dict get $opciones --csv] $checksum [dict get $opciones --params-bin] [dict get $opciones --lfsr-bin] $automatizado]
     mostrar_resultado $resultado
     puts "Espera y recuperación en el host: [expr {([clock milliseconds]-$comienzo)/1000.0}] s"
     if {[dict exists $resultado checksum]} {

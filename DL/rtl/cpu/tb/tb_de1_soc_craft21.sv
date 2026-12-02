@@ -1,6 +1,5 @@
 `timescale 1ns/1ps
-module tb_de1_soc_craft21 #(parameter RAM_ADDR_WIDTH = 10, MAX_DATASET = 10);
-    localparam EXTERNA = 0;
+module tb_de1_soc_craft21 #(parameter RAM_ADDR_WIDTH = 11, MAX_DATASET = 10, EXTERNA = 0);
     logic clk = 0;
     logic [1:0] sw = 2'b10;
     wire [9:0] led;
@@ -16,6 +15,38 @@ module tb_de1_soc_craft21 #(parameter RAM_ADDR_WIDTH = 10, MAX_DATASET = 10);
     ) dut (.CLOCK_50(clk), .SW(sw), .LEDR(led), .DRAM_CLK(dclk), .DRAM_CKE(cke),
         .DRAM_CS_N(cs), .DRAM_RAS_N(ras), .DRAM_CAS_N(cas), .DRAM_WE_N(we),
         .DRAM_ADDR(direccion_sdram), .DRAM_BA(ba), .DRAM_LDQM(dqm[0]), .DRAM_UDQM(dqm[1]), .DRAM_DQ(dq));
+
+    // Modelo de pines para ACT, READ, WRITE y refresco. El controlador SDRAM
+    // y las conexiones de SW0 son los del top de placa.
+    if (EXTERNA) begin : modelo_sdram
+        logic [12:0] fila [0:3];
+        logic [15:0] memoria [0:392*MAX_DATASET+MAX_DATASET+1];
+        logic [15:0] dato_leido;
+        logic [1:0] latencia = 0;
+        int unsigned direccion;
+        assign dq = latencia == 1 ? dato_leido : 16'bz;
+        always @(posedge dclk) begin
+            if (latencia != 0) latencia <= latencia - 1'b1;
+            if (cke && !cs) begin
+                direccion = {7'd0, ba, fila[ba], direccion_sdram[9:0]};
+                if (direccion >= 32'h01fffffe)
+                    direccion = 393*MAX_DATASET + int'(direccion[0]);
+                case ({ras, cas, we})
+                    3'b011: fila[ba] <= direccion_sdram;
+                    3'b100: begin
+                        if (dut.system_dut.dataset_valido)
+                            $fatal(1, "Escritura física después de confirmar MNIST");
+                        memoria[direccion] = dq;
+                    end
+                    3'b101: begin
+                        dato_leido <= memoria[direccion];
+                        latencia <= 3;
+                    end
+                    default: ;
+                endcase
+            end
+        end
+    end
 
     `define MOTOR dut.system_dut.accelerator.u_avs.u_motor
     integer esperas = 0, transacciones = 0;
@@ -161,6 +192,31 @@ module tb_de1_soc_craft21 #(parameter RAM_ADDR_WIDTH = 10, MAX_DATASET = 10);
     logic [63:0] referencia_epoca [0:1];
     string prefijo;
     int px_entregados, lb_entregadas;
+
+    // Mismo orden, archivos y puertos LD_ADDR/LD_DATA que --restore.
+    task automatic restaurar_parametros;
+        logic [31:0] dato, palabra;
+        string tipo;
+        int archivo, filas, columnas, cantidad;
+        for (int capa = 1; capa <= 3; capa++) begin
+            filas = capa == 1 ? 128 : capa == 2 ? 64 : 10;
+            columnas = capa == 1 ? 784 : capa == 2 ? 128 : 64;
+            for (int clase = 0; clase <= 2; clase++) begin
+                tipo = clase == 0 ? "W" : clase == 1 ? "b" : "lf";
+                cantidad = clase == 0 ? filas*columnas : filas;
+                archivo = $fopen($sformatf("%s_%s%0d_pre.hex", prefijo, tipo, capa), "r");
+                if (!archivo) $fatal(1, "Falta precarga de %s%0d", tipo, capa);
+                transaccion(2, 'h10, (clase << 20) | (capa << 18), dato);
+                repeat (cantidad) begin
+                    if ($fscanf(archivo, "%h", palabra) != 1)
+                        $fatal(1, "Precarga incompleta de %s%0d", tipo, capa);
+                    transaccion(2, 'h11, palabra, dato);
+                end
+                $fclose(archivo);
+            end
+        end
+    endtask
+
     task automatic cargar_dataset(input int n);
         logic [31:0] dato, esperado;
         $readmemh({prefijo,"_img.hex"},referencia_px,0,n*784-1);
@@ -170,7 +226,7 @@ module tb_de1_soc_craft21 #(parameter RAM_ADDR_WIDTH = 10, MAX_DATASET = 10);
         transaccion(2,'h23,32'h12345678,dato);
         transaccion(2,'h22,32'h03fffffc,dato);
         transaccion(1,'h23,0,dato);
-        if (dato != 32'h12345678) $fatal(1,"Falló extremo SDRAM por JTAG");
+        if (dato !== 32'h12345678) $fatal(1,"Falló extremo SDRAM por JTAG");
         transaccion(1,'h23,0,dato,1);
         transaccion(2,'h22,32'h04000000,dato,1);
         transaccion(2,'h21,n,dato);
@@ -195,7 +251,7 @@ module tb_de1_soc_craft21 #(parameter RAM_ADDR_WIDTH = 10, MAX_DATASET = 10);
                 esperado[8*b+:8] = i+b < 784*n ? referencia_px[i+b] :
                     i+b < 785*n ? referencia_lb[i+b-784*n] : 8'd0;
             transaccion(1,'h23,0,dato);
-            if (dato !== esperado) $fatal(1,"Lectura JTAG distinta en %d",i);
+            if (dato !== esperado) $fatal(1,"Lectura JTAG distinta en %d: %h != %h", i, dato, esperado);
         end
         transaccion(2,'h24,1,dato);
         $display("PASS SDRAM: carga, lectura, límites y commit por JTAG");
@@ -220,6 +276,8 @@ module tb_de1_soc_craft21 #(parameter RAM_ADDR_WIDTH = 10, MAX_DATASET = 10);
         logic [63:0] interrumpida;
         logic [31:0] resumen;
         int epocas, imagenes, expected_error;
+        bit automatizado;
+        automatizado = $test$plusargs("AUTO");
         if (!$value$plusargs("EXPECT_ERROR=%d", expected_error)) expected_error = 0;
         if (!$value$plusargs("EPOCAS=%d", epocas)) epocas = 1;
         if (!$value$plusargs("IMAGENES=%d", imagenes)) imagenes = 2;
@@ -275,6 +333,16 @@ module tb_de1_soc_craft21 #(parameter RAM_ADDR_WIDTH = 10, MAX_DATASET = 10);
             if (!$value$plusargs("REFERENCIA=%s", prefijo))
                 prefijo = "../../resultados-generados/referencia/m2_hist/m2_hist";
             cargar_dataset(epocas > 1 && imagenes == 1 ? 2 : imagenes);
+            // Admite 30 × 10000 bajo los mismos controles de inicio de placa.
+            // Solo se sustituye el tamaño residente. SW1 permanece bajo.
+            force dut.system_dut.dataset_imagenes = 16'd60000;
+            transaccion(2, 'h15, 10000, dato);
+            transaccion(2, 'h14, 30, dato);
+            if (!dut.run_ready) $fatal(1, "30 × 10000 fue rechazado");
+            transaccion(2, 'h15, 10001, dato);
+            if (dut.run_ready) $fatal(1, "Se admitieron más de 300000 muestras");
+            transaccion(2, 'h14, 0, dato);
+            release dut.system_dut.dataset_imagenes;
         end
         transaccion(2, 'h03, 4, dato);
         transaccion(2, 'h14, epocas, dato);
@@ -291,8 +359,25 @@ module tb_de1_soc_craft21 #(parameter RAM_ADDR_WIDTH = 10, MAX_DATASET = 10);
         repeat (12) @(negedge dut.core_clk);
         if (dut.iniciado) $fatal(1, "El rebote inició el entrenamiento");
         probar_espera_jtag();
-        sw[1] = 1;
+        if (automatizado) transaccion(2, 'h1b, 2, dato);
+        else sw[1] = 1;
         wait (led[1]);
+        if (automatizado) begin
+            transaccion(1, 'h1b, 0, dato);
+            if (dato !== 32'hc4210308) $fatal(1, "Estado JTAG durante ejecución: %h", dato);
+            transaccion(2, 'h1b, 1, dato, 1);
+        end
+        if ($test$plusargs("COUNTER_LIMIT")) begin
+            @(negedge dut.core_clk);
+            force dut.system_dut.ciclos_cpu = 32'hffffffff;
+            repeat (2) @(negedge dut.core_clk);
+            release dut.system_dut.ciclos_cpu;
+            transaccion(1, 'h1b, 0, dato);
+            if (dato !== 32'hc4210345 || dut.system_dut.ciclos_cpu !== 32'hffffffff)
+                $fatal(1, "No se detectó el límite de ciclos: %h", dato);
+            $display("PASS límite del contador de ciclos sin desbordamiento");
+            $finish;
+        end
         if ($test$plusargs("RESET_DURANTE_LOADX")) begin
             wait (loadx_aceptado && led[7]);
             if (EXTERNA) begin
@@ -312,7 +397,10 @@ module tb_de1_soc_craft21 #(parameter RAM_ADDR_WIDTH = 10, MAX_DATASET = 10);
                 $fatal(1, "Reset durante LOADX dejó actividad o captura válida");
             if (EXTERNA) begin
                 transaccion(1,'h20,0,dato);
-                if ((dato & 3) != 1) $fatal(1,"SW0 alteró init o conservó commit");
+                if ((dato & 3) != 3) $fatal(1,"SW0 perdió el dataset confirmado");
+                transaccion(1,'h21,0,dato);
+                if (dato !== 32'(epocas > 1 && imagenes == 1 ? 2 : imagenes))
+                    $fatal(1,"SW0 cambió el tamaño del dataset confirmado");
             end
             $display("PASS reset durante LOADX");
             $finish;
@@ -413,30 +501,72 @@ module tb_de1_soc_craft21 #(parameter RAM_ADDR_WIDTH = 10, MAX_DATASET = 10);
         if (dato !== {{8{sesgos[0][23]}}, sesgos[0]})
             $fatal(1, "El parámetro JTAG no coincide con la memoria");
         $display("Checksum RTL=%h ciclos CPU=%0d", hash, dut.system_dut.ciclos_cpu);
-        sw[1] = 0;
-        repeat (12) @(negedge dut.core_clk);
-        sw[1] = 1;
-        repeat (12) @(negedge dut.core_clk);
-        transaccion(1, 'h18, 0, dato);
-        if (dato !== resumen) $fatal(1, "SW1 cambió el resultado");
-        iniciar_lectura();
-        for (int i = 0; i < 64; i++) begin
-            if (i == 37) begin
-                sw[0] = 1;
-                #1;
+        if (automatizado) begin
+            transaccion(2, 'h1b, 1, dato);
+            transaccion(1, 'h1b, 0, dato);
+            if (dato !== 32'hc4210300) $fatal(1, "Estado tras reset JTAG: %h", dato);
+        end else begin
+            sw[1] = 0;
+            repeat (12) @(negedge dut.core_clk);
+            sw[1] = 1;
+            repeat (12) @(negedge dut.core_clk);
+            transaccion(1, 'h18, 0, dato);
+            if (dato !== resumen) $fatal(1, "SW1 cambió el resultado");
+            if (EXTERNA) begin
+                sw[1] = 0;
+                repeat (12) @(negedge dut.core_clk);
             end
-            interrumpida[i] = dut.resultados.tdo;
-            @(negedge dut.resultados.tck);
+            iniciar_lectura();
+            for (int i = 0; i < 64; i++) begin
+                if (i == 37) begin
+                    sw[0] = 1;
+                    #1;
+                end
+                interrumpida[i] = dut.resultados.tdo;
+                @(negedge dut.resultados.tck);
+            end
+            dut.resultados.vjtag_inst.ip.virtual_state_sdr = 0;
+            if (interrumpida[63:37] !== 0) $fatal(1, "Reset no invalidó el scan");
+            repeat (4) @(negedge dut.core_clk);
+            sw[0] = 0;
+            repeat (12) @(negedge dut.core_clk);
         end
-        dut.resultados.vjtag_inst.ip.virtual_state_sdr = 0;
-        if (interrumpida[63:37] !== 0) $fatal(1, "Reset no invalidó el scan");
-        repeat (4) @(negedge dut.core_clk);
-        sw[0] = 0;
-        repeat (12) @(negedge dut.core_clk);
         if (dut.iniciado || dut.system_dut.config_valida || led !== 1 || dut.error_code !== 0)
             $fatal(1, "Reset dejó configuración activa, error o reinició con SW1 alto");
         transaccion(1, 'h18, 0, dato);
         if (dato !== 32'hc4210200) $fatal(1, "Reset conservó el resultado");
+        if (EXTERNA) begin
+            sw[1] = 0;
+            transaccion(1, 'h20, 0, dato);
+            if ((dato & 3) !== 3) $fatal(1, "SDRAM_STATUS tras SW0: %h", dato);
+            transaccion(1, 'h21, 0, dato);
+            if (dato !== 32'(epocas > 1 && imagenes == 1 ? 2 : imagenes))
+                $fatal(1, "DATASET_SIZE tras SW0: %h", dato);
+            transaccion(2, 'h22, 0, dato);
+            transaccion(1, 'h23, 0, dato);
+            if (dato !== {referencia_px[3], referencia_px[2], referencia_px[1], referencia_px[0]})
+                $fatal(1, "SW0 cambió los datos físicos de MNIST");
+            transaccion(2, 'h14, 0, dato);
+            restaurar_parametros();
+            transaccion(2, 'h15, imagenes, dato);
+            transaccion(2, 'h03, 4, dato);
+            transaccion(2, 'h14, 1, dato);
+            px_entregados = 0;
+            lb_entregadas = 0;
+            if (automatizado) transaccion(2, 'h1b, 2, dato);
+            else sw[1] = 1;
+            wait (led[2] || led[3]);
+            transaccion(1, 'h18, 0, dato);
+            if (dato !== 32'hc4210203 || px_entregados != 784*imagenes || lb_entregadas != imagenes)
+                $fatal(1, "Falló el segundo entrenamiento con MNIST residente");
+            if (epocas == 1) begin
+                transaccion(1, 'ha, 0, dato);
+                if (dato !== datos[0]) $fatal(1, "e² bajo cambió tras restaurar");
+                transaccion(1, 'hb, 0, dato);
+                if (dato !== datos[1]) $fatal(1, "e² alto cambió tras restaurar");
+            end
+            $display("PASS segunda corrida tras reset (AUTO=%0d) con una sola carga de MNIST", automatizado);
+        end
         $display("PASS dinámico épocas=%0d imágenes=%0d", epocas, imagenes);
         $finish;
     endtask
@@ -472,7 +602,7 @@ module tb_de1_soc_craft21 #(parameter RAM_ADDR_WIDTH = 10, MAX_DATASET = 10);
     end
 
     initial begin
-        #(20_000_000 + 6_000_000 * 64'(MAX_DATASET));
+        #(20_000_000 + 6_000_000 * 64'(MAX_DATASET) + (EXTERNA ? 1_000_000_000 : 0));
         $fatal(1, "Timeout del top de placa");
     end
 endmodule

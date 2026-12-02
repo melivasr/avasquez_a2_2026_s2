@@ -1,7 +1,7 @@
 // LEDR[0..3]: espera, ejecución, FINISHED y error. LEDR[6:4]: código. LEDR[7]: ocupado.
 module de1_soc_craft21 #(
     parameter USE_SDRAM = 1,
-    parameter RAM_ADDR_WIDTH = 10,
+    parameter RAM_ADDR_WIDTH = 11,
     parameter SW_CLK_HZ = 6_250_000,
     parameter SW_DEBOUNCE_MS = 20
 )(
@@ -42,11 +42,16 @@ module de1_soc_craft21 #(
     wire [21:0] jtag_addr;
     wire jtag_lee, jtag_escribe, jtag_espera, jtag_pendiente, jtag_error, jtag_ocupado;
     wire [31:0] jtag_wdata, jtag_rdata;
+    wire run_reset, run_start, run_ready;
+    wire [31:0] run_state = {24'hc42103, 1'b0, error_code,
+                            jtag_ocupado, error_code != 0, terminado,
+                            terminado || error_code != 0};
     jtag resultados (
         .reset(reset), .core_clk(core_clk), .ocupado(jtag_pendiente),
         .av_address(jtag_addr), .av_read(jtag_lee), .av_write(jtag_escribe),
         .av_writedata(jtag_wdata), .av_readdata(jtag_rdata),
-        .av_waitrequest(jtag_espera), .av_param_error(jtag_error), .av_ocupado(jtag_ocupado)
+        .av_waitrequest(jtag_espera), .av_param_error(jtag_error), .av_ocupado(jtag_ocupado),
+        .run_state(run_state), .run_ready(run_ready), .run_reset(run_reset), .run_start(run_start)
     );
 
     wire mem_ready, mem_done, mem_initialized, mem_req, mem_write;
@@ -77,7 +82,8 @@ module de1_soc_craft21 #(
         .USE_SDRAM(USE_SDRAM), .NIMG(USE_SDRAM ? 60000 : 2),
         .IMG_FILE("m2_hist_img.hex"), .LBL_FILE("m2_hist_lbl.hex"), .LUT_FILE("m2_hist_lut.hex")
     ) system_dut (
-        .clk(core_clk), .reset(reset), .iniciar(iniciar),
+        .clk(core_clk), .reset(reset || run_reset), .iniciar(iniciar || run_start),
+        .run_ready(run_ready),
         .iniciado(iniciado), .terminado(terminado), .error_code(error_code),
         .command_accepted(), .ciclos_fases(),
         .motor_ocupado(motor_ocupado), .jtag_pendiente(jtag_pendiente),
