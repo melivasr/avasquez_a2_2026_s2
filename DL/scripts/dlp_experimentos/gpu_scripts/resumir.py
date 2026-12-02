@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Lee <dir>/crudo.csv y escribe <dir>/resumen.csv.
 
-Uso: python3 resumir.py [directorio=resultados] [umbral_us_por_imagen=550]
+Uso: python3 resumir.py [directorio=DL/resultados/gpu] [umbral_us_por_imagen=550]
 
 * Speedup S = Ts/Tp contra el baseline (version cpu) del MISMO experimento, N y
   ancho de capas; se da con minimo/minimo y mediana/mediana. Eficiencia E = S/P.
@@ -13,8 +13,9 @@ Uso: python3 resumir.py [directorio=resultados] [umbral_us_por_imagen=550]
 """
 import csv, statistics, sys
 from collections import defaultdict
+from pathlib import Path
 
-d = sys.argv[1] if len(sys.argv) > 1 else "resultados"
+d = sys.argv[1] if len(sys.argv) > 1 else Path(__file__).resolve().parents[3] / "resultados/gpu"
 umbral = float(sys.argv[2]) if len(sys.argv) > 2 else 550.0
 
 tiempos, kern, epocas = defaultdict(list), defaultdict(list), {}

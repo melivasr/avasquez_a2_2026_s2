@@ -66,11 +66,16 @@ def summarize(rows, baseline):
         same = first["modelo"] == "sequential"
         boot_speedups = bootstrap(times, base_times, same)
         mean = stats.fmean(times)
+        median = stats.median(times)
         base_mean = stats.fmean(base_times) if base_times else None
+        base_median = stats.median(base_times) if base_times else None
         speed = base_mean / mean if base_mean is not None else None
+        speed_median = base_median / median if base_median is not None else None
         speed_lo, speed_hi = interval(boot_speedups) if n > 1 and len(base_times) > 1 else (None, None)
         time_lo, time_hi = mean_interval(times)
-        throughput_lo, throughput_hi = mean_interval([float(row["throughput_img_s"]) for row in group])
+        samples = {key: [float(row[key]) for row in group]
+                   for key in ("throughput_img_s", "latencia_ms", "mse", "accuracy_pct")}
+        throughput_lo, throughput_hi = mean_interval(samples["throughput_img_s"])
         base_mse = stats.fmean(float(row["mse"]) for row in base) if base else None
         base_acc = stats.fmean(float(row["accuracy_pct"]) for row in base) if base else None
         for index, row in enumerate(group, 1):
@@ -82,18 +87,21 @@ def summarize(rows, baseline):
             convergence.append({**identity, "repeticiones": index,
                                 "tiempo_media_ms": stats.fmean(times[:index])})
         summary.append({**identity, "repeticiones": n, "tiempo_total_media_ms": mean,
-                        "tiempo_total_mediana_ms": stats.median(times),
+                        "tiempo_total_mediana_ms": median,
+                        "tiempo_total_min_ms": min(times), "tiempo_total_max_ms": max(times),
                         "tiempo_total_desviacion_ms": stats.stdev(times) if n > 1 else None,
                         "tiempo_total_ic95_inferior": time_lo, "tiempo_total_ic95_superior": time_hi,
                         "throughput_ic95_inferior": throughput_lo, "throughput_ic95_superior": throughput_hi,
                         "baseline_campana": base[0]["campana"] if base else None,
                         "tiempo_secuencial_media_ms": base_mean, "speedup_media": speed,
+                        "tiempo_secuencial_mediana_ms": base_median, "speedup_mediana": speed_median,
                         "speedup_desviacion": stats.stdev(boot_speedups) if speed_lo is not None else None,
                         "speedup_ic95_inferior": speed_lo, "speedup_ic95_superior": speed_hi,
                         "eficiencia_media": speed/p if speed is not None and p else None,
+                        "eficiencia_mediana": speed_median/p if speed_median is not None and p else None,
                         "eficiencia_desviacion": stats.stdev(boot_speedups)/p if speed_lo is not None and p else None,
                         "eficiencia_ic95_inferior": speed_lo/p if speed_lo is not None and p else None,
                         "eficiencia_ic95_superior": speed_hi/p if speed_hi is not None and p else None,
-                        **{f"{key}_media": stats.fmean(float(row[key]) for row in group) for key in
-                           ("throughput_img_s", "latencia_ms", "mse", "accuracy_pct")}})
+                        **{f"{key}_media": stats.fmean(values) for key, values in samples.items()},
+                        **{f"{key}_mediana": stats.median(values) for key, values in samples.items()}})
     return raw, summary, convergence

@@ -28,22 +28,23 @@ endif
 # Sin -ffast-math ni -Ofast: reordenan sumas en punto flotante y
 # romperian la comparacion de checksums entre versiones.
 CXXFLAGS := -std=c++17 -O2 -Wall -Wextra -I$(EIGEN_INC) -I. $(EXTRA)
+BUILD_DIR ?= .
 
 .PHONY: all clean test pesos
 
-all: main exportar_pesos emulador
+all: $(BUILD_DIR)/main exportar_pesos $(BUILD_DIR)/emulador
 
-emulador: emulador.cpp lector.o mnist.h checksum.h
-	$(CXX) $(CXXFLAGS) $< lector.o -o $@
+$(BUILD_DIR)/emulador: emulador.cpp $(BUILD_DIR)/lector.o mnist.h checksum.h
+	$(CXX) $(CXXFLAGS) $< $(BUILD_DIR)/lector.o -o $@
 
 clean:
 	rm -f lector.o main exportar_pesos emulador
 
-lector.o: lector.cpp mnist.h
+$(BUILD_DIR)/lector.o: lector.cpp mnist.h
 	$(CXX) $(CXXFLAGS) -c $< -o $@
 
-main: main.cpp lector.o mnist.h checksum.h
-	$(CXX) $(CXXFLAGS) $< lector.o -o $@
+$(BUILD_DIR)/main: main.cpp $(BUILD_DIR)/lector.o mnist.h checksum.h runtime.h
+	$(CXX) $(CXXFLAGS) $< $(BUILD_DIR)/lector.o -o $@
 
 exportar_pesos: exportar_pesos.cpp checksum.h
 	$(CXX) $(CXXFLAGS) $< -o $@
@@ -51,5 +52,5 @@ exportar_pesos: exportar_pesos.cpp checksum.h
 pesos: exportar_pesos
 	./exportar_pesos pesos_iniciales.bin
 
-test: main
-	./main 2
+test: $(BUILD_DIR)/main
+	$(BUILD_DIR)/main 2

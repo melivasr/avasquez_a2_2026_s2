@@ -471,6 +471,9 @@ greybox_tmp/
 *.exe
 /DL/rtl/acelerador/simulation/
 /DL/resultados-generados/
+/DL/resultados/.benchmark.lock
+/DL/resultados/*/*/
+/DL/src/main
 /DL/rtl/board/simulation/
 /DL/rtl/board/metricas*.csv
 

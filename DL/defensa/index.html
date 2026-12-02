@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Framework experimental DLP · Arquitectura de Computadores II</title>
+  <link rel="stylesheet" href="styles.css">
+  <script defer src="data.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <a class="skip-link" href="#resultados">Ir a los resultados</a>
+  <header class="masthead"><a class="brand" href="#general">Arquitectura de Computadores II</a><span class="edition">2026 / S2</span></header>
+  <div class="wrap page-intro"><h1>Framework experimental DLP<span>.</span></h1></div>
+  <nav class="problem-nav" aria-label="Ventanas del reporte">
+    <div class="wrap nav-inner">
+      <a href="#general" aria-current="page">Métricas generales</a><a href="#sequential">Sequential</a>
+      <a href="#simd">CPU SIMD</a><a href="#gpu">GPU</a><a href="#fpga">FPGA</a>
+    </div>
+  </nav>
+  <main id="resultados" class="wrap dashboard">
+    <div class="print-actions"><button id="print-view" type="button">Imprimir ventana</button><button id="print-all" type="button">Imprimir reporte completo</button></div>
+    <div id="views"></div>
+    <noscript>Activa JavaScript para mostrar los CSV procesados con make report.</noscript>
+  </main>
+  <footer class="page-footer wrap">Arquitectura de Computadores II · Framework experimental DLP</footer>
+</body>
+</html>

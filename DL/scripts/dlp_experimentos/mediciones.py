@@ -1,14 +1,17 @@
 """Corre las pruebas y guarda los resultados de cada corrida."""
 import platform
 import re
+import shutil
 import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
 
-from .comun import DATA, RESULTS, SIMD, SRC, digest, event, run, save_meta, sha, write_csv
+from .comun import (DATA, RESULTS, SCALABILITY_EPOCHS, SIMD, SRC, WARMUP_EPOCHS, WARMUP_IMAGES,
+                    digest, event, run, save_meta, sha, warmup_metadata, warmup_runs, write_csv)
 from .cpu import cpu_measure
 from .fpga import board_resources, emulate, fpga, initialize_dataset
-from .parametros import numerical, prepare_initial
+from .gpu import GPU, GPU_GROUP, GPU_LOCAL, gpu_measure
+from .parametros import compare_floating, numerical, prepare_initial
 
 
 def measure(args, build_dir):
@@ -22,21 +25,29 @@ def measure(args, build_dir):
     sizes = args.images_list if args.experiment == "B" else (args.images,)
     if any(not 1 <= n <= 60000 for n in sizes) or len(set(sizes)) != len(sizes):
         raise ValueError("Configure tamaños únicos entre 1 y 60 000")
-    if args.experiment == "B" and args.epochs != 1:
-        raise ValueError("La escalabilidad usa una época")
+    if args.experiment == "B" and args.epochs != SCALABILITY_EPOCHS:
+        raise ValueError(f"La escalabilidad usa {SCALABILITY_EPOCHS} épocas fijas")
     if args.model == "fpga" and (args.epochs > 41 or max(sizes)*args.epochs > 300000):
         raise ValueError("La campaña excede el historial o el límite de muestras FPGA")
+    if args.model == "gpu" and args.experiment == "A" and 0 in args.checkpoints:
+        raise ValueError("GPU captura el historial de entrenamiento desde la época 1")
     paths = ("train-images-idx3-ubyte", "train-labels-idx1-ubyte")
     dataset = {name: sha(DATA/name) for name in paths}
     prefix = args.restore.resolve()
     sequential_exe, emulator_exe = build_dir/"main", build_dir/"emulador"
     cpu_dir = SIMD if args.model == "simd" else SRC
     cpu_exe = build_dir/"main_simd" if args.model == "simd" else sequential_exe
-    targets = [emulator_exe, sequential_exe] if args.validate else [
-        emulator_exe if args.model == "fpga" else cpu_exe]
-    build = ["make", "-C", str(cpu_dir), f"BUILD_DIR={build_dir}", *targets]
-    compilation = [line for line in run([*build, "-n"]).splitlines() if " -std=" in line]
-    run(build)
+    if args.model == "gpu":
+        cpu_dir, cpu_exe = GPU, build_dir/"mlp_gpu"
+    target = emulator_exe if args.model == "fpga" else cpu_exe
+    builds = [["make", "-C", str(cpu_dir), f"BUILD_DIR={build_dir}", target]]
+    if args.validate:
+        builds.append(["make", "-C", str(SRC), f"BUILD_DIR={build_dir}", sequential_exe])
+    compilation = []
+    for build in builds:
+        build = list(map(str, build))
+        compilation.extend(line for line in run([*build, "-n"]).splitlines() if " -std=" in line)
+        run(build)
     # Cada corrida va en una carpeta distinta para cuidar los resultados anteriores.
     identifier = datetime.now(timezone.utc).strftime(f"{args.experiment}-%Y%m%dT%H%M%S%fZ")
     if args.validate:
@@ -65,15 +76,35 @@ def measure(args, build_dir):
     save_meta(folder, meta)
     if args.model == "simd":
         meta.update(simd_sha256=sha(cpu_exe), precision="FP64", ancho_vector=4)
+    if args.model == "gpu":
+        meta.update(gpu_sha256=sha(cpu_exe), gpu_configuracion=f"local={GPU_LOCAL}, grupo={GPU_GROUP}")
+        if args.gpu_p is not None:
+            meta.update(gpu_p=args.gpu_p, gpu_p_justificacion=args.gpu_p_basis)
+        gpu_identity = None
+    warmups = 0 if args.validate else args.warmup
+    meta["calentamiento"] = warmup_metadata(warmups)
     if args.model == "fpga":
         resources = board_resources(args.sof.resolve())
         meta.update(sof=str(args.sof.resolve()), emulador_sha256=sha(emulator_exe),
                     identidad_sof="SOF local indicado por el operador y verificado por manifiesto")
-        cable, resident, events = initialize_dataset(max(sizes))
+        cable, resident, events = initialize_dataset(max(max(sizes), WARMUP_IMAGES if warmups else 0))
         meta.update(cable=cable, mnist_residente=resident)
         write_csv(folder/"resources.csv", [{"campana": identifier, **resources}])
         write_csv(folder/"jtag.csv", [{"campana": identifier, **event} for event in events])
-        save_meta(folder, meta)
+    save_meta(folder, meta)
+    if warmups:
+        with tempfile.TemporaryDirectory() as warm_dir:
+            work = Path(warm_dir)
+            for _ in warmup_runs(warmups, args.model):
+                if args.model == "gpu":
+                    _, _, identity = gpu_measure(WARMUP_IMAGES, WARMUP_EPOCHS, initial, work, cpu_exe)
+                    if gpu_identity is not None and identity != gpu_identity:
+                        raise ValueError("La GPU o su precisión cambiaron durante el calentamiento")
+                    gpu_identity = identity
+                elif args.model == "fpga":
+                    fpga(WARMUP_IMAGES, WARMUP_EPOCHS, prefix, work, resources["frecuencia_hz"], args.timeout_ms)
+                else:
+                    cpu_measure(WARMUP_IMAGES, WARMUP_EPOCHS, initial, work, cpu_exe, cwd=cpu_dir)
     benchmarks, training, profiles, validation = [], [], [], []
     for images in sizes:
         with tempfile.TemporaryDirectory() as temp:
@@ -95,10 +126,19 @@ def measure(args, build_dir):
                     initial_eval = {"mse": mse, "accuracy_pct": acc}
             for repetition in range(1, args.repetitions+1):
                 print(f"{identifier} | {args.model} | {images} × {args.epochs} | repetición {repetition}", flush=True)
-                row = {**base, "repeticion": repetition}
+                row = {**base, "repeticion": repetition, "inicio_utc": datetime.now(timezone.utc).isoformat()}
                 samples = images*args.epochs
-                if args.model != "fpga":
-                    history, duration = cpu_measure(images, args.epochs, initial, work, cpu_exe, cwd=cpu_dir)
+                floating_final = work/"final.bin" if args.validate and args.model != "fpga" else None
+                if args.model == "gpu":
+                    history, duration, identity = gpu_measure(images, args.epochs, initial, work, cpu_exe, final=floating_final)
+                    if gpu_identity is not None and identity != gpu_identity:
+                        raise ValueError("La GPU o su precisión cambiaron durante la campaña")
+                    gpu_identity = identity
+                    meta.update(gpu_modelo=identity[0], precision=identity[1])
+                    lanes = args.gpu_p
+                    row.update(gpu_local=GPU_LOCAL, gpu_grupo=min(GPU_GROUP, images), precision=identity[1])
+                elif args.model != "fpga":
+                    history, duration = cpu_measure(images, args.epochs, initial, work, cpu_exe, cwd=cpu_dir, final=floating_final)
                     lanes = 4 if args.model == "simd" else 1
                 else:
                     final = work/"fpga-q20.bin" if args.validate else None
@@ -117,10 +157,26 @@ def measure(args, build_dir):
                                            "mse_diferencia_absoluta": abs(mse-ref_mse),
                                            "mse_diferencia_relativa": abs(mse-ref_mse)/ref_mse if ref_mse else None,
                                            "accuracy_diferencia_pp": acc-ref_acc,
+                                           "sequential_final_sha256": sha(seq),
                                            **numerical(initial, seq, fixed, final)})
+                        # El dump fijo coincide con FPGA según la comprobación anterior.
+                        shutil.copyfile(fixed, folder/f"final-{repetition}.bin")
                     if args.experiment in ("A", "B"):
                         profiles.append({**row, "muestras_procesadas": samples, **profile})
                     events.extend({**row, **entry} for entry in comm)
+                if floating_final is not None:
+                    seq = work/"seq-final.bin"
+                    seq_hist, _ = cpu_measure(images, args.epochs, initial, work, sequential_exe, final=seq)
+                    ref_mse, ref_acc = (float(seq_hist[-1][key]) for key in ("mse", "accuracy_pct"))
+                    mse, acc = (float(history[-1][key]) for key in ("mse", "accuracy_pct"))
+                    validation.append({**row, "precision": meta["precision"], "inicial_sha256": sha(initial),
+                                       "sequential_final_sha256": sha(seq), "modelo_final_sha256": sha(floating_final),
+                                       "mse_diferencia_absoluta": abs(mse-ref_mse),
+                                       "mse_diferencia_relativa": abs(mse-ref_mse)/ref_mse if ref_mse else None,
+                                       "accuracy_diferencia_pp": acc-ref_acc,
+                                       **compare_floating(seq, floating_final)})
+                    if args.model == "gpu":
+                        shutil.copyfile(floating_final, folder/f"final-{repetition}.bin")
                 if duration <= 0 or len(history) != args.epochs:
                     raise ValueError("Medición incompleta")
                 benchmarks.append({**row, "unidades_paralelas": lanes, "muestras_procesadas": samples,

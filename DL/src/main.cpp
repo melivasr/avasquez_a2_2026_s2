@@ -56,6 +56,20 @@ int run(int argc, char** argv) {
 
     MatrixXd W3 = MatrixXd::Random(10, H2) * 0.1;
     VectorXd b3 = VectorXd::Zero(10);
+    if (const char* path = std::getenv("DL_INITIAL_PARAMS")) {
+        std::ifstream initial(path, std::ios::binary);
+        auto load = [&initial](auto& param) {
+            initial.read(reinterpret_cast<char*>(param.data()), param.size() * sizeof(double));
+        };
+        load(W1); load(b1); load(W2); load(b2); load(W3); load(b3);
+        if (!initial || initial.peek() != std::char_traits<char>::eof())
+            throw std::runtime_error("Parámetros iniciales inválidos");
+    }
+    const char* metrics = std::getenv("DL_TRAINING_CSV");
+    const bool evaluate = dl::env_int("DL_EVALUATE_ONLY", 0, 0) == 1;
+    struct Measurement { double ms, mse, accuracy; };
+    std::vector<Measurement> measurements;
+    measurements.reserve(epochs);
 
     // Igual que CMP/SMT: reservar el estado antes de medir el entrenamiento.
     VectorXd a1 = VectorXd::Zero(H1);
@@ -127,6 +141,10 @@ int run(int argc, char** argv) {
 
             // ---------- MSE y delta de salida, igual que CMP/SMT ----------
             mse_total += (a3 - sample.y).squaredNorm() / 10.0;
+            a3.maxCoeff(&clase_predicha);
+            sample.y.maxCoeff(&clase_real);
+            aciertos += clase_predicha == clase_real;
+            if (evaluate) continue;
             for (int i = 0; i < 10; i++) {
                 double dA3 = (2.0 / 10.0) * (a3(i) - sample.y(i));
                 dZ3(i) = dA3 * a3(i) * (1.0 - a3(i));
@@ -163,23 +181,17 @@ int run(int argc, char** argv) {
 
             // ---------- Accuracy y distribución de clases ----------
             if (epoch == 0) {
-                Eigen::Index clase_real;
-                sample.y.maxCoeff(&clase_real);
                 conteo_clases[clase_real]++;
             }
 
-            a3.maxCoeff(&clase_predicha);
-            sample.y.maxCoeff(&clase_real);
-            if (clase_predicha == clase_real) {
-                aciertos++;
-            }
         }
 
         // ---------- Métricas de la época ----------
         mse_promedio = mse_total / num_muestras;
         double accuracy = (double) aciertos / num_muestras * 100.0;
-        cout << "MSE promedio: " << mse_promedio
-             << " | Accuracy: " << accuracy << "%\n";
+        measurements.push_back({
+            std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count(),
+            mse_promedio, accuracy});
     }
     // =========================================
     // RESULTADOS FINALES
@@ -192,14 +204,24 @@ int run(int argc, char** argv) {
             end - start
         );
 
-    // DL_NOSAVE=1 evita sobrescribir ../data/params (usado por los scripts de medicion)
-    if (!std::getenv("DL_NOSAVE")) {
+    if (metrics) {
+        std::ofstream out(metrics);
+        out << std::setprecision(17) << "epoca,tiempo_acumulado_ms,mse,accuracy_pct\n";
+        for (size_t i = 0; i < measurements.size(); ++i) {
+            const auto& m = measurements[i];
+            out << i + 1 << ',' << m.ms << ',' << m.mse << ',' << m.accuracy << '\n';
+        }
+        if (!out) throw std::runtime_error("No se pudieron guardar las métricas");
+    }
+    if (!dl::quiet()) {
+        for (const auto& m : measurements)
+            cout << "MSE promedio: " << m.mse << " | Accuracy: " << m.accuracy << "%\n";
+    }
+    if (!metrics && !evaluate && !std::getenv("DL_NOSAVE")) {
         guardar("../data/params/W1.txt", W1);
         guardar("../data/params/b1.txt", b1.transpose());
-
         guardar("../data/params/W2.txt", W2);
         guardar("../data/params/b2.txt", b2.transpose());
-
         guardar("../data/params/W3.txt", W3);
         guardar("../data/params/b3.txt", b3.transpose());
     }

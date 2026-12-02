@@ -16,9 +16,24 @@ RESULTS = DL / "resultados"
 DATA = DL / "data/mnist"
 RESTORE = DL / "resultados-generados/referencia/m2_hist/m2_hist"
 SIZES = (100, 500, 1000, 2500, 5000, 10000, 20000, 30000, 60000)
+SCALABILITY_EPOCHS = 5
+WARMUP_IMAGES = 100
+WARMUP_EPOCHS = 2
 POINTS = (1, 5, 10, 15, 20, 25, 30)
 LAYERS = ((128, 784), (64, 128), (10, 64))
 PHASES = ("loadx", "forward", "delta", "backward", "update")
+
+
+def warmup_runs(repetitions, model):
+    """Anuncia el calentamiento y devuelve las corridas previas a la medición."""
+    if repetitions:
+        print(f"Calentamiento {model}: {repetitions} × {WARMUP_IMAGES} imágenes × {WARMUP_EPOCHS} épocas",
+              flush=True)
+    return range(repetitions)
+
+
+def warmup_metadata(repetitions):
+    return {"corridas": repetitions, "imagenes": WARMUP_IMAGES, "epocas": WARMUP_EPOCHS}
 
 
 def run(command, cwd=DL, **kwargs):

@@ -6,14 +6,21 @@ import subprocess
 from datetime import datetime, timezone
 from pathlib import Path
 
-from .comun import RESULTS, SIMD, SRC, event, read_csv, run, save_meta, sha, write_csv
+from .comun import (RESULTS, SIMD, SRC, WARMUP_EPOCHS, WARMUP_IMAGES, event, read_csv, run,
+                    save_meta, sha, warmup_metadata, warmup_runs, write_csv)
 from .estadistica import groups
+
+FP64_EVENTS = {
+    "fp_arith_ops_retired.scalar_double": ("fp64_escalar", 1),
+    "fp_arith_ops_retired.128b_packed_double": ("fp64_vector_128", 2),
+    "fp_arith_ops_retired.256b_packed_double": ("fp64_vector_256", 4),
+}
 
 
 def cpu_measure(images, epochs, initial, folder, executable, evaluate=False, final=None, cwd=SRC):
     """Ejecuta Sequential o SIMD y devuelve el historial por época y el tiempo de entrenamiento en ms."""
     path = folder / "cpu-training.csv"
-    env = {**os.environ, "DL_SEED": "1", "DL_SAMPLES": str(images), "DL_QUIET": "1",
+    env = {**os.environ, "DL_SEED": "1", "DL_SAMPLES": str(images), "DL_QUIET": "1", "DL_H1": "128", "DL_H2": "64",
            "DL_INITIAL_PARAMS": str(initial), "DL_TRAINING_CSV": str(path),
            "DL_EVALUATE_ONLY": str(int(evaluate))}
     env.pop("DL_PARAMS", None)
@@ -27,6 +34,8 @@ def perf_counts(path):
     """Lee la salida de perf stat y calcula el IPC y la tasa de fallos con contadores válidos."""
     fields = dict(zip(("cycles", "instructions", "cache-references", "cache-misses"),
                       ("ciclos_cpu", "instrucciones", "referencias_cache", "fallos_cache")))
+    fields.update({event: field for event, (field, _) in FP64_EVENTS.items()})
+    fields["duration_time"] = "duracion_perf_ns"
     measured = {}
     for row in csv.reader(path.read_text().splitlines(), delimiter=";"):
         if len(row) < 5:
@@ -45,6 +54,18 @@ def perf_counts(path):
         measured["ipc"] = measured["instrucciones"]/measured["ciclos_cpu"]
     if measured.get("referencias_cache") and "fallos_cache" in measured:
         measured["tasa_fallos_cache_pct"] = 100*measured["fallos_cache"]/measured["referencias_cache"]
+    return measured
+
+
+def add_fp64_metrics(measured):
+    """Usa los eventos FP64 y la duración de la misma corrida de perf."""
+    if not all(field in measured for field, _ in FP64_EVENTS.values()) or not measured.get("duracion_perf_ns"):
+        raise ValueError("perf no devolvió los tres contadores FP64 y la duración de la corrida")
+    flops = sum(measured[field]*lanes for field, lanes in FP64_EVENTS.values())
+    measured["operaciones_fp64_perf"] = flops
+    measured["gflops"] = flops/measured["duracion_perf_ns"]
+    if flops:
+        measured["fraccion_vectorizada_pct"] = 100*(flops-measured["fp64_escalar"])/flops
     return measured
 
 
@@ -90,6 +111,10 @@ def profile_cpu(args, build):
         events = ",".join(event if "/" in event else f"{pmu}/{event}/" for event in events.split(","))
         if any(not event.startswith(pmu+"/") for event in events.split(",")):
             raise ValueError(f"Los eventos deben corresponder a la PMU {pmu}")
+    if args.perf_fp64:
+        if pmu != "cpu_core":
+            raise ValueError("PERF_FP64 requiere un P-core con los eventos FP64 de Intel Lunar Lake")
+        events += "," + ",".join(f"{pmu}/{event}/" for event in FP64_EVENTS) + ",duration_time"
 
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
     folder = campaign/"profiles"/stamp
@@ -103,7 +128,9 @@ def profile_cpu(args, build):
     (folder/"preflight.log").write_text(output.stdout)
     if output.returncode:
         raise ValueError(f"perf no puede abrir los contadores. Consulte {folder/'preflight.log'}")
-    perf_counts(probe)
+    counters = perf_counts(probe)
+    if args.perf_fp64:
+        add_fp64_metrics(counters)
     executable = build/("main_simd" if model == "simd" else "main")
     run(["make", "-C", str(cpu_dir), f"BUILD_DIR={build}", executable])
     if sha(executable) != meta.get(f"{model}_sha256"):
@@ -111,24 +138,30 @@ def profile_cpu(args, build):
     initial = campaign/"inicial-f64.bin"
     if not initial.is_file():
         raise ValueError("Falta la precarga de la campaña")
+    env_run = {**env,"DL_SEED":"1","DL_QUIET":"1","DL_H1":"128","DL_H2":"64",
+               "DL_EVALUATE_ONLY":"0","DL_INITIAL_PARAMS":str(initial)}
+    env_run.pop("DL_PARAMS",None)
+    env_run["DL_TRAINING_CSV"] = str(build/"perfil-temporal.csv")
+    for _ in warmup_runs(args.warmup, model):
+        warm_env = {**env_run, "DL_SAMPLES": str(WARMUP_IMAGES)}
+        run(["taskset","-c",str(cpu),str(executable),str(WARMUP_EPOCHS)], cpu_dir, env=warm_env)
     measured = []
     for config in groups(read_csv(campaign/"benchmark.csv")).values():
         row = config[0]
         images, epochs = row["imagenes_por_epoca"], row["epocas"]
-        env_run = {**env,"DL_SEED":"1","DL_SAMPLES":images,"DL_QUIET":"1",
-                   "DL_EVALUATE_ONLY":"0","DL_INITIAL_PARAMS":str(initial)}
-        env_run.pop("DL_PARAMS",None)
-        # Guardamos las métricas en un CSV temporal para evitar que el programa vuelque los pesos.
-        env_run["DL_TRAINING_CSV"] = str(build/"perfil-temporal.csv")
+        env_run["DL_SAMPLES"] = images
         for repetition in range(1,args.repetitions+1):
             raw = folder/f"{images}-{epochs}-{repetition}.csv"
             run([*command,"-o",str(raw),"--",str(executable),epochs], cpu_dir, env=env_run)
+            counters = perf_counts(raw)
+            if args.perf_fp64:
+                add_fp64_metrics(counters)
             measured.append({**{k:row[k] for k in ("campana","modelo","config_id","imagenes_por_epoca","epocas")},
                              "repeticion_perfil":repetition,"cpu":cpu,"pmu":pmu,"alcance":"proceso",
-                             **perf_counts(raw)})
+                             **counters})
     save_meta(folder,{"campana":meta["campana"],"perf":run(["perf","--version"]).strip(),
                       "cpu":cpu,"pmu":pmu,"eventos":events,"ejecutable_sha256":sha(executable),
                       "alcance":"proceso completo, incluye preparación y salida",
-                      "completa":True})
+                      "calentamiento":warmup_metadata(args.warmup), "completa":True})
     write_csv(folder/"profiling.csv",measured)
     print(folder)

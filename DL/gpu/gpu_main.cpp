@@ -10,10 +10,9 @@
 //     diferencia numerica contra los parametros del baseline (DL_REF).
 //
 // Compilar (Linux):
-//   g++ -O2 -std=c++17 -I/usr/include/eigen3 -I. \
-//       gpu_main.cpp lector.cpp -o mlp_gpu -lOpenCL
+//   make -C DL/gpu   (desde la raíz del repo)
 //
-// Ejecutar (desde la misma carpeta que main, para que ../data/mnist exista):
+// Ejecutar (desde DL/gpu, para que ../data/mnist exista):
 //   ./mlp_gpu [epocas]
 //
 // Variables de entorno (las mismas del baseline + algunas propias):
@@ -40,6 +39,7 @@
 #include <cstdint>
 #include <cstring>
 #include <fstream>
+#include <iomanip>
 #include <iostream>
 #include <stdexcept>
 #include <string>
@@ -229,6 +229,16 @@ int run(int argc, char** argv) {
     MatrixXd b2 = MatrixXd::Zero(H2, 1);
     MatrixXd W3 = MatrixXd::Random(10, H2) * 0.1;
     MatrixXd b3 = MatrixXd::Zero(10, 1);
+    if (const char* path = std::getenv("DL_INITIAL_PARAMS")) {
+        std::ifstream initial(path, std::ios::binary);
+        for (auto* parameter : {&W1, &b1, &W2, &b2, &W3, &b3})
+            initial.read(reinterpret_cast<char*>(parameter->data()), parameter->size() * sizeof(double));
+        if (!initial || initial.peek() != std::char_traits<char>::eof())
+            throw std::runtime_error("Precarga de parámetros GPU inválida");
+    }
+    const char* metrics = std::getenv("DL_TRAINING_CSV");
+    std::vector<double> epoch_ms;
+    if (metrics) epoch_ms.reserve(epochs);
 
     // ---------- Datos MNIST (igual que el baseline) ----------
     std::ifstream image_file("../data/mnist/train-images-idx3-ubyte", std::ios::binary);
@@ -328,6 +338,7 @@ int run(int argc, char** argv) {
     // ---------- Entrenamiento (zona cronometrada) ----------
     std::vector<cl_event> evs;   // un evento por lanzamiento (solo con DL_PROFILE)
     std::vector<int> cnts;       // imagenes de cada lanzamiento
+    double host_enqueue_us = 0;
     auto t0 = std::chrono::steady_clock::now();
     const size_t gsz = (size_t)P, lsz = (size_t)P;   // global = local -> 1 work-group
     for (int e = 0; e < epochs; e++) {
@@ -339,7 +350,12 @@ int run(int argc, char** argv) {
             auto l0 = std::chrono::steady_clock::now();
             cl_event ev = nullptr;
             CK(clEnqueueNDRangeKernel(q, kern, 1, nullptr, &gsz, &lsz, 0, nullptr, prof ? &ev : nullptr));
-            if (prof) { evs.push_back(ev); cnts.push_back(count); }
+            if (prof) {
+                host_enqueue_us += std::chrono::duration<double, std::micro>(
+                    std::chrono::steady_clock::now() - l0).count();
+                evs.push_back(ev);
+                cnts.push_back(count);
+            }
             if (std::getenv("DL_SYNC")) {
                 CK(clFinish(q));
                 if (std::getenv("DL_TRACE"))
@@ -348,8 +364,13 @@ int run(int argc, char** argv) {
                                     std::chrono::steady_clock::now() - l0).count() << "\n";
             }
         }
+        if (metrics) {
+            CK(clFinish(q));
+            epoch_ms.push_back(std::chrono::duration<double, std::milli>(
+                std::chrono::steady_clock::now() - t0).count());
+        }
     }
-    CK(clFinish(q));
+    if (!metrics) CK(clFinish(q));
     auto t1 = std::chrono::steady_clock::now();
     auto elapsed = std::chrono::duration_cast<std::chrono::microseconds>(t1 - t0);
 
@@ -370,7 +391,7 @@ int run(int argc, char** argv) {
             cl_ulong st = ts(evs[i], CL_PROFILING_COMMAND_START);
             cl_ulong en = ts(evs[i], CL_PROFILING_COMMAND_END);
             if (en <= st || st < prev_end) bad++;          // timestamps sospechosos
-            double k = (en - st) / 1e3;                    // us
+            double k = en > st ? (en - st) / 1e3 : 0;                    // us
             sum_k += k;
             per_img.push_back(k / cnts[i]);
             if (i && st >= prev_end) sum_gap += (st - prev_end) / 1e3;
@@ -384,6 +405,7 @@ int run(int argc, char** argv) {
                       << " | anomalias: " << bad << "\n"
                       << "PROF suma kernels: " << sum_k << " us | suma huecos: " << sum_gap
                       << " us | total reloj pared: " << elapsed.count() << " us\n"
+                      << "PROF lanzamiento host: " << host_enqueue_us << " us\n"
                       << "PROF us/imagen (kernel) min/mediana/max: "
                       << sv.front() << " / " << sv[sv.size() / 2] << " / " << sv.back() << "\n";
         }
@@ -400,14 +422,23 @@ int run(int argc, char** argv) {
     unpack(rd(dW3, pW3.size()), W3, fp64); unpack(rd(db3, pb3.size()), b3, fp64);
     auto mraw = rd(dM, (size_t)epochs * 2 * es);
 
-    // MSE / accuracy por epoca (acumulados en la GPU)
+    // Las métricas se escriben después de cerrar el cronómetro.
+    std::ofstream history;
+    if (metrics) {
+        history.open(metrics);
+        history << std::setprecision(17) << "epoca,tiempo_acumulado_ms,mse,accuracy_pct\n";
+    }
     for (int e = 0; e < epochs; e++) {
         double mse, hit;
         if (fp64) { std::memcpy(&mse, &mraw[(2 * e) * 8], 8); std::memcpy(&hit, &mraw[(2 * e + 1) * 8], 8); }
         else { float a, b; std::memcpy(&a, &mraw[(2 * e) * 4], 4); std::memcpy(&b, &mraw[(2 * e + 1) * 4], 4); mse = a; hit = b; }
         cout << "MSE promedio: " << mse / num_muestras
              << " | Accuracy: " << hit / num_muestras * 100.0 << "%\n";
+        if (metrics)
+            history << e + 1 << ',' << epoch_ms[e] << ',' << mse / num_muestras
+                    << ',' << hit / num_muestras * 100.0 << '\n';
     }
+    if (metrics && !history) throw std::runtime_error("No se pudo guardar el historial GPU");
 
     // ---------- Checksum (mismo orden/tipos que el baseline) ----------
     VectorXd vb1 = b1.col(0), vb2 = b2.col(0), vb3 = b3.col(0);
