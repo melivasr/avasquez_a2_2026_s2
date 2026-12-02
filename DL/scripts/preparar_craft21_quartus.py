@@ -36,6 +36,7 @@ def pack_data_words(byte_image, word_image, capacity):
 
 BOARD = Path(__file__).resolve().parents[1] / "rtl/board"
 REVISION = "de1_soc_craft21"
+DATA_RAM_WORDS = 512  # RAM_ADDR_WIDTH=11 en el top de placa.
 OUTPUT = BOARD / "output_files"
 SOF = OUTPUT / f"{REVISION}.sof"
 MANIFEST = OUTPUT / "compilacion.sha256"
@@ -62,7 +63,7 @@ def prepare_resources(fixture):
             raise ValueError(f"Falta la precarga {fixture / name}")
     programs = BOARD / "programs"
     programs.mkdir(exist_ok=True)
-    pack_data_words(fixture / "programs/data.hex", programs / "data_words.hex", 1024)
+    pack_data_words(fixture / "programs/data.hex", programs / "data_words.hex", 4 * DATA_RAM_WORDS)
     for name in resources:
         copyfile(fixture / name, BOARD / name)
     write_program()
@@ -103,6 +104,16 @@ def before_compile():
     required = resource_files() + ["programs/data_words.hex"]
     if any(not (BOARD / name).is_file() for name in required):
         raise ValueError("Faltan las precargas de placa. Ejecute preparar_craft21_quartus.py con el directorio m2_hist.")
+    data_words = BOARD / "programs/data_words.hex"
+    with data_words.open("r+") as image:
+        contents = image.read()
+        words = len(contents.splitlines())
+        if words > DATA_RAM_WORDS:
+            raise ValueError("La imagen de datos excede la RAM de placa")
+        if words < DATA_RAM_WORDS:
+            if contents and not contents.endswith("\n"):
+                image.write("\n")
+            image.write("00000000\n" * (DATA_RAM_WORDS - words))
     write_program()
     BEFORE.write_text(manifest(inputs()))
     print(f"Firmware actualizado. Entradas verificables en {BEFORE}")
