@@ -1,6 +1,9 @@
 #include <iostream>
 #include <chrono>
+#include <cstdlib>
 #include <fstream>
+#include <iomanip>
+#include <stdexcept>
 #include <vector>
 #include "checksum.h"
 #include "runtime.h"
@@ -8,6 +11,26 @@
 #include "entrenamiento.h"
 
 using std::cout;
+
+// Lee los double en orden W1, b1, W2, b2, W3, b3, por columnas de Eigen.
+static void cargar_pesos(Red& red, const char* ruta) {
+    std::ifstream archivo(ruta, std::ios::binary);
+    if (!archivo) throw std::runtime_error(std::string("No se pudo abrir ") + ruta);
+
+    auto leer = [&archivo](auto& matriz) {
+        archivo.read(reinterpret_cast<char*>(matriz.data()),
+                     matriz.size() * sizeof(double));
+    };
+    leer(red.W1);
+    leer(red.b1);
+    leer(red.W2);
+    leer(red.b2);
+    leer(red.W3);
+    leer(red.b3);
+    if (!archivo || archivo.peek() != std::char_traits<char>::eof()) {
+        throw std::runtime_error(std::string("Tamaño inválido de pesos iniciales en ") + ruta);
+    }
+}
 
 // Configura, carga MNIST, mide entrenar() e imprime checksum y tiempo.
 int run(int argc, char** argv) {
@@ -21,6 +44,10 @@ int run(int argc, char** argv) {
     int conteo_clases[10] = {0};
 
     Red red = crear_red();
+    const char* inicial = std::getenv("DL_INITIAL_PARAMS");
+    if (!inicial) inicial = std::getenv("DL_INIT_PARAMS");
+    if (inicial) cargar_pesos(red, inicial);
+    const bool evaluar = dl::env_int("DL_EVALUATE_ONLY", 0, 0) == 1;
 
     // Lectura de MNIST (imagenes y etiquetas) y carga de muestras
 
@@ -41,11 +68,27 @@ int run(int argc, char** argv) {
 
     // Entrenamiento y medición de tiempo
 
+    std::vector<MedicionEpoca> historial;
+    historial.reserve(epochs);
     auto start = std::chrono::steady_clock::now();
-    entrenar(red, muestras, epochs, learning_rate, conteo_clases);
+    entrenar(red, muestras, epochs, learning_rate, conteo_clases, historial, start, evaluar);
     auto end = std::chrono::steady_clock::now();
 
     auto elapsed = std::chrono::duration_cast<std::chrono::microseconds>(end - start);
+
+    if (const char* ruta = std::getenv("DL_TRAINING_CSV")) {
+        std::ofstream salida(ruta);
+        salida << std::setprecision(17) << "epoca,tiempo_acumulado_ms,mse,accuracy_pct\n";
+        for (size_t i = 0; i < historial.size(); ++i) {
+            const auto& m = historial[i];
+            salida << i + 1 << ',' << m.ms << ',' << m.mse << ',' << m.accuracy << '\n';
+        }
+        if (!salida) throw std::runtime_error("No se pudieron guardar las métricas SIMD");
+    }
+    if (!dl::quiet()) {
+        for (const auto& m : historial)
+            cout << "MSE promedio: " << m.mse << " | Accuracy: " << m.accuracy << "%\n";
+    }
 
     // Resultados: checksum de los parámetros y distribución de clases
 

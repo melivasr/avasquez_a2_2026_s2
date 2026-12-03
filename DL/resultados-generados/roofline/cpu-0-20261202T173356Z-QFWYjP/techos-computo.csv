@@ -1,0 +1,2 @@
+precision,pico_escalar_fma_gflops,pico_avx2_fma_gflops,triad_bytes_utiles_GB_s
+FP64,15.7493,60.4819,30.7198

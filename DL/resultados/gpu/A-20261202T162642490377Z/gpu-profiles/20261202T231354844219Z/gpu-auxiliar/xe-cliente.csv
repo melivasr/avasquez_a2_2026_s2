@@ -1,0 +1,11 @@
+pci,cliente_drm,contador,unidad,ultima_muestra,alcance
+0000:00:02.0,1363,drm-cycles-rcs,,0,cliente DRM OpenCL; captura corta
+0000:00:02.0,1363,drm-total-cycles-rcs,,2981704145497,cliente DRM OpenCL; captura corta
+0000:00:02.0,1363,drm-cycles-vcs,,0,cliente DRM OpenCL; captura corta
+0000:00:02.0,1363,drm-total-cycles-vcs,,2981704145497,cliente DRM OpenCL; captura corta
+0000:00:02.0,1363,drm-cycles-vecs,,0,cliente DRM OpenCL; captura corta
+0000:00:02.0,1363,drm-total-cycles-vecs,,2981704145497,cliente DRM OpenCL; captura corta
+0000:00:02.0,1363,drm-cycles-bcs,,0,cliente DRM OpenCL; captura corta
+0000:00:02.0,1363,drm-total-cycles-bcs,,2981704145497,cliente DRM OpenCL; captura corta
+0000:00:02.0,1363,drm-cycles-ccs,,18688388,cliente DRM OpenCL; captura corta
+0000:00:02.0,1363,drm-total-cycles-ccs,,2981704145497,cliente DRM OpenCL; captura corta

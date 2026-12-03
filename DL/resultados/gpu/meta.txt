@@ -1,0 +1,9 @@
+fecha: 2026-12-01T19:53:14-06:00
+kernel: 7.0.0-38-generic
+ac_online: 0 
+governor: performance
+perfil: performance
+dpm_level: high 
+binarios: BASE=./main GPU=./mlp_gpu
+params: E=5 R=5 WARM_S=6 NS=100 500 1000 2000 PS=32 64 128 256 GS=1 10 100 HS=32,16 64,32 128,64 256,128 512,256 N_REF=100 VAL_E=30 PROFILE=0 SHUFFLE=1
+git: f0c9c1e

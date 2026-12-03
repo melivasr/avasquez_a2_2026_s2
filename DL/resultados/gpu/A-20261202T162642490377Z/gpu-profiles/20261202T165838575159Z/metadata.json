@@ -1,0 +1,13 @@
+{
+  "completa": true,
+  "campana": "A-20261202T162642490377Z",
+  "gpu_sha256": "1fdeebffb7e932cf3b807a18866b73cfa4db1c7efa368c42499fbae237de7e13",
+  "diagnostico_opencl": false,
+  "consulta_eventos": "temprana",
+  "repeticiones": 20,
+  "calentamiento": {
+    "corridas": 1,
+    "imagenes": 100,
+    "epocas": 2
+  }
+}

@@ -114,6 +114,7 @@ struct Opciones {
     Redondeo red = Redondeo::Cercano;
     uint32_t semilla = 1;
     bool test_lut = false;
+    bool evaluar = false;
     bool test_bw = false;   // autoprueba sintetica de MATVEC_T + DERIV
     bool test_up = false;   // autoprueba sintetica de UPDATE (multi-imagen)
     int caso = 0;           // caso de datos de la autoprueba (0..3)
@@ -158,6 +159,7 @@ static bool parsear(int argc, char** argv, Opciones& op) {
             op.cmp_a = argv[++i];
             op.cmp_b = argv[++i];
         } else if (clave == "test-lut") op.test_lut = true;
+        else if (clave == "evaluar") op.evaluar = true;
         else if (clave == "test-backward") op.test_bw = true;
         else if (clave == "test-update") op.test_up = true;
         else if (clave == "caso") op.caso = std::atoi(val.c_str());
@@ -710,6 +712,7 @@ static Resultado entrenar_fixed(const Opciones& op, const PesosD& p0,
                 if (a3[k] > a3[pred]) pred = k;                           // 1er maximo
             }
             if (pred == m.etiqueta) aciertos++;
+            if (op.evaluar) continue;
             // Formato de cada linea (hex, primer campo = bits mas altos, 112 digitos):
             //   etiqueta(2) pred(1) e2(9, F32) dz3[0..9](6 c/u, 24 bits) a3[0..9](4 c/u, Q0.16)
             if (ftr) {
@@ -771,7 +774,9 @@ static Resultado entrenar_fixed(const Opciones& op, const PesosD& p0,
         h = fnv_bytes(c[l].b.data(), c[l].b.size() * sizeof(i32), h);
     }
     r.checksum = h;
-    if (!pv.empty()) {   // v6: hash de enteros para compararlo con el del RTL
+    if (!pv.empty()) {   // Estado al cerrar el entrenamiento, incluido LFSR.
+        volcar_capas(pv, "final", c);
+        volcar_lfsr(pv, "final", lfsr);
         std::FILE* fh = std::fopen((pv + "_hash.hex").c_str(), "w");
         if (fh) { std::fprintf(fh, "%016llx\n", (unsigned long long)h); std::fclose(fh); }
     }
@@ -1076,6 +1081,10 @@ int main(int argc, char** argv) {
     if (op.test_up) return test_update(op);
 
     if (op.modo != "double" && op.modo != "float" && op.modo != "fixed") { uso(); return 1; }
+    if (op.evaluar && (op.modo != "fixed" || op.epocas != 1 || !op.vectores.empty())) {
+        std::cerr << "--evaluar requiere fixed 1 sin --vectores\n";
+        return 1;
+    }
     for (int l = 0; l < 3; l++) {
         if (op.fw[l] < 8 || op.fw[l] > 22) {
             std::cerr << "fw debe estar entre 8 y 22\n";

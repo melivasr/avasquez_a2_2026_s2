@@ -2,7 +2,7 @@
 
 ROOT := $(abspath ../..)
 RTL := $(abspath .)
-SCRIPTS := $(ROOT)/DL/scripts
+SCRIPTS := $(ROOT)/DL/scripts/fpga
 JTAG_TCL := $(RTL)/Jtag/leer_resultados_jtag.tcl
 BOARD := $(RTL)/board
 DATASET_DIR ?= $(ROOT)/DL/data/mnist
@@ -28,6 +28,9 @@ EXPECTED ?=
 PARAMS_BIN ?=
 LFSR_BIN ?=
 JTAG_MODE ?= bloque
+AUTO ?= 0
+RESET ?= 0
+VERIFY ?= 0
 
 .PHONY: all fpga-prep fpga-sim-train fpga-sim-placa fpga-compile \
 	fpga-info fpga-load-dataset fpga-configure fpga-sdram-test fpga-results clean
@@ -83,18 +86,19 @@ fpga-compile:
 	cd "$(BOARD)" && sha256sum -c --quiet output_files/compilacion.sha256
 
 fpga-info:
-	quartus_stp -t "$(JTAG_TCL)" --instancia $(INSTANCE) --info 1 --jtag-mode $(JTAG_MODE)
+	quartus_stp -t "$(JTAG_TCL)" --instancia $(INSTANCE) --info 1 --reset-run $(RESET) --jtag-mode $(JTAG_MODE)
 
 fpga-load-dataset:
 	quartus_stp -t "$(JTAG_TCL)" --instancia $(INSTANCE) --timeout-ms $(TIMEOUT_MS) \
 		--load-dataset 1 --dataset-dir "$(DATASET_DIR)" --dataset-count $(DATASET_COUNT) \
-		--jtag-mode $(JTAG_MODE)
+		--verify-dataset $(VERIFY) --jtag-mode $(JTAG_MODE)
 
 # MNIST ya debe estar en SDRAM. Tcl restaura antes de habilitar la corrida.
 fpga-configure:
 	@test -n "$(strip $(RESTORE))" || { echo "Indique RESTORE con el prefijo de las precargas del SOF." >&2; exit 1; }
 	quartus_stp -t "$(JTAG_TCL)" --instancia $(INSTANCE) --timeout-ms $(TIMEOUT_MS) \
-		--epochs $(EPOCHS) --images $(IMAGES) --restore "$(RESTORE)" --jtag-mode $(JTAG_MODE)
+		--epochs $(EPOCHS) --images $(IMAGES) --restore "$(RESTORE)" \
+		--reset-run $(AUTO) --start $(AUTO) --jtag-mode $(JTAG_MODE)
 
 fpga-sdram-test:
 	quartus_stp -t "$(JTAG_TCL)" --instancia $(INSTANCE) --timeout-ms $(TIMEOUT_MS) --sdram-test 1 --jtag-mode $(JTAG_MODE)
@@ -103,7 +107,7 @@ fpga-results:
 	quartus_stp -t "$(JTAG_TCL)" --instancia $(INSTANCE) --timeout-ms $(TIMEOUT_MS) \
 		$(if $(CSV),--csv "$(CSV)") $(if $(CHECKSUM),--checksum $(CHECKSUM)) \
 		$(if $(EXPECTED),--expected "$(EXPECTED)") $(if $(PARAMS_BIN),--params-bin "$(PARAMS_BIN)") \
-		$(if $(LFSR_BIN),--lfsr-bin "$(LFSR_BIN)") --jtag-mode $(JTAG_MODE)
+		$(if $(LFSR_BIN),--lfsr-bin "$(LFSR_BIN)") --automated $(AUTO) --jtag-mode $(JTAG_MODE)
 
 clean:
 	rm -f "$(REF_DIR)/m$(IMAGES)_hist/"train.vvp \

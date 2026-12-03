@@ -1,0 +1,10 @@
+# started on Wed Dec  2 11:40:44 2026
+
+290171;;cpu_core/cycles/u;200580;100.00;;
+155583;;cpu_core/instructions/u;200580;100.00;0.54;insn per cycle
+5454;;cpu_core/cache-references/u;200580;100.00;;
+1201;;cpu_core/cache-misses/u;200580;100.00;22.02;of all cache refs
+0;;cpu_core/fp_arith_ops_retired.scalar_double/u;200580;100.00;;
+0;;cpu_core/fp_arith_ops_retired.128b_packed_double/u;200580;100.00;;
+0;;cpu_core/fp_arith_ops_retired.256b_packed_double/u;200580;100.00;;
+445429;;duration_time;1;100.00;;

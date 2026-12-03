@@ -16,6 +16,7 @@ module craft21_dl_top #(
     output wire command_accepted,
     output wire [191:0] ciclos_fases,
     output wire motor_ocupado,
+    output wire run_ready,
     input wire iniciar, jtag_pendiente, jtag_read, jtag_write,
     input wire [21:0] jtag_address,
     input wire [31:0] jtag_writedata,
@@ -25,6 +26,7 @@ module craft21_dl_top #(
     output logic [2:0] error_code,
     input wire mem_ready, mem_done, mem_initialized,
     input wire [15:0] mem_rdata,
+    input wire [127:0] mem_burst,
     output wire mem_req, mem_write,
     output wire [24:0] mem_addr,
     output wire [15:0] mem_wdata
@@ -41,7 +43,8 @@ module craft21_dl_top #(
     // Limita los ciclos totales de 32 bits manteniendo 60 000 imágenes por época.
     wire [31:0] muestras = 32'(n_epochs) * 32'(n_images);
     wire config_valida = n_epochs != 0 && n_images != 0 &&
-        (!USE_SDRAM || (dataset_valido && n_images <= dataset_imagenes && muestras <= 200000));
+        (!USE_SDRAM || (dataset_valido && n_images <= dataset_imagenes && muestras <= 300000));
+    assign run_ready = TRAIN_CONFIG && !reset && !iniciado && config_valida;
     wire elegir_jtag = TRAIN_CONFIG && (!iniciado || terminal);
     wire reset_cpu = reset || (TRAIN_CONFIG && !iniciado);
 
@@ -114,7 +117,7 @@ module craft21_dl_top #(
             if (TRAIN_CONFIG && !iniciado && iniciar && config_valida &&
                 !jtag_pendiente && !jtag_read && !jtag_write)
                 iniciado <= 1;
-            if (TRAIN_CONFIG && iniciado && !terminal) begin
+            if (TRAIN_CONFIG && iniciado && !terminal && !(&ciclos_cpu)) begin
                 ciclos_cpu <= ciclos_cpu + 32'd1;
                 transacciones <= transacciones + 32'(aceptado);
                 ciclos_espera <= ciclos_espera + 32'(read || (write && waitrequest));
@@ -128,6 +131,10 @@ module craft21_dl_top #(
                     terminado <= bus_wdata == 1;
                     error_code <= bus_wdata == 1 ? 3'd0 : bus_wdata[2:0] - 3'd1;
                 end
+            end
+            if (TRAIN_CONFIG && iniciado && !terminal && (&ciclos_cpu)) begin
+                terminado <= 0;
+                error_code <= 3'd4;
             end
             if (bus_read && !espera_esclavo) begin
                 destino_lectura <= sistema ? 2'd1 : historial ? 2'd2 : sdram_sel ? 2'd3 : 2'd0;
@@ -170,7 +177,7 @@ module craft21_dl_top #(
             .px_req(px_req), .lb_req(lb_req), .px_addr(px_addr), .lb_addr(lb_addr),
             .px_data(px_data), .lb_data(lb_data), .dataset_dato_valido(dataset_dato_valido),
             .mem_ready(mem_ready), .mem_done(mem_done), .mem_initialized(mem_initialized),
-            .mem_rdata(mem_rdata), .mem_req(mem_req), .mem_write(mem_write),
+            .mem_rdata(mem_rdata), .mem_burst(mem_burst), .mem_req(mem_req), .mem_write(mem_write),
             .mem_addr(mem_addr), .mem_wdata(mem_wdata)
         );
     end else begin : dataset_rom

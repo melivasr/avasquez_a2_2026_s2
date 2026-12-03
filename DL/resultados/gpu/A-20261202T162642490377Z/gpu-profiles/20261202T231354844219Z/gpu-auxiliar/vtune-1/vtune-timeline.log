@@ -1,0 +1,11 @@
+vtune: Using result path `/home/melissa/Documents/ArquiII/avasquez_a2_2026_s2/DL/resultados/gpu/A-20261202T162642490377Z/gpu-profiles/20261202T231354844219Z/gpu-auxiliar/vtune-1/vtune'
+
+vtune: Executing actions  0 %                                                  
+vtune: Executing actions  0 % Finalizing results                               
+vtune: Executing actions 50 % Finalizing results                               
+vtune: Executing actions 50 % Generating a report                              
+vtune: Executing actions 50 % Setting data model parameters                    
+vtune: Executing actions 75 % Setting data model parameters                    
+vtune: Executing actions 75 % Generating a report                              
+vtune: Executing actions 100 % Generating a report                             
+vtune: Executing actions 100 % done                                            

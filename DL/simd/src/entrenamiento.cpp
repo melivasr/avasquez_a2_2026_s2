@@ -1,4 +1,3 @@
-#include <iostream>
 #include "entrenamiento.h"
 #include "capas.h"
 #include "kernels_avx2.h"
@@ -25,7 +24,8 @@ Red crear_red() {
 // Por imagen: forward, salida, backprop W3/W2 y actualizacion de W1.
 
 void entrenar(Red& red, const std::vector<Sample>& muestras, int epochs,
-    double learning_rate, int conteo_clases[10]) {
+    double learning_rate, int conteo_clases[10], std::vector<MedicionEpoca>& historial,
+    std::chrono::steady_clock::time_point inicio, bool evaluar) {
 
     const int num_muestras = static_cast<int>(muestras.size());
 
@@ -55,6 +55,12 @@ void entrenar(Red& red, const std::vector<Sample>& muestras, int epochs,
 
             //  MSE y delta de salida (escalar)
             mse_total += (a3 - sample.y).squaredNorm() / 10.0;
+            a3.maxCoeff(&clase_predicha);
+            sample.y.maxCoeff(&clase_real);
+            if (clase_predicha == clase_real) {
+                aciertos++;
+            }
+            if (evaluar) continue;
             for (int i = 0; i < 10; i++) {
                 double dA3 = (2.0 / 10.0) * (a3(i) - sample.y(i));
                 dZ3(i) = dA3 * a3(i) * (1.0 - a3(i));
@@ -78,17 +84,13 @@ void entrenar(Red& red, const std::vector<Sample>& muestras, int epochs,
                 conteo_clases[clase]++;
             }
 
-            a3.maxCoeff(&clase_predicha);
-            sample.y.maxCoeff(&clase_real);
-            if (clase_predicha == clase_real) {
-                aciertos++;
-            }
         }
 
         //  Métricas de la época 
         double mse_promedio = mse_total / num_muestras;
         double accuracy = (double) aciertos / num_muestras * 100.0;
-        std::cout << "MSE promedio: " << mse_promedio
-        << " | Accuracy: " << accuracy << "%\n";
+        const double ms = std::chrono::duration<double, std::milli>(
+            std::chrono::steady_clock::now() - inicio).count();
+        historial.push_back({ms, mse_promedio, accuracy});
     }
 }

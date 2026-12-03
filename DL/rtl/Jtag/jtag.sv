@@ -8,7 +8,10 @@ module jtag (
     output logic av_read, av_write,
     output logic [31:0] av_writedata,
     input logic [31:0] av_readdata,
-    input logic av_waitrequest, av_param_error, av_ocupado
+    input logic av_waitrequest, av_param_error, av_ocupado,
+    input logic [31:0] run_state,
+    input logic run_ready,
+    output logic run_reset, run_start
 );
     wire tck, tdi, tdo, capturar, desplazar, actualizar;
     wire [1:0] ir;
@@ -58,6 +61,7 @@ module jtag (
     logic [6:0] cantidad_core;
     logic [5:0] indice_core;
     wire ultima = {1'b0, indice_core} + 7'd1 == cantidad_core;
+    wire control = !bloque_core && dir_core == 22'h01006c;
 
     // En una escritura, el lado JTAG llena el buffer y el núcleo lo lee.
     // En una lectura, el núcleo lo llena y JTAG devuelve los datos a Tcl.
@@ -92,10 +96,12 @@ module jtag (
     assign ocupado = solicitud_core != respuesta;
     assign av_address = dir_core;
     assign av_writedata = bloque_core ? lectura_core : valor_core;
-    assign av_read = !reset && estado == ACCESO && op_core == 1;
-    assign av_write = !reset && estado == ACCESO && op_core == 2;
+    assign av_read = !reset && !control && estado == ACCESO && op_core == 1;
+    assign av_write = !reset && !control && estado == ACCESO && op_core == 2;
 
     always_ff @(posedge core_clk) begin
+        run_reset <= 0;
+        run_start <= 0;
         if (reset) begin
             bloque_core <= 0;
             respuesta <= 0;
@@ -124,6 +130,16 @@ module jtag (
                 PRECARGAR: estado <= ACCESO;
                 ACCESO: if (op_core == 0)
                     confirmar(0, valor_core ^ 32'hc42102a5);
+                else if (control) begin
+                    if (op_core == 1) confirmar(0, run_state);
+                    else if (op_core == 2 && valor_core == 1 && !av_ocupado) begin
+                        run_reset <= 1;
+                        confirmar(0, 0);
+                    end else if (op_core == 2 && valor_core == 2 && run_ready) begin
+                        run_start <= 1;
+                        confirmar(0, 0);
+                    end else confirmar(1, 0);
+                end
                 else if (av_ocupado || op_core == 3)
                     confirmar(1, {31'b0, av_ocupado});
                 else if (!av_waitrequest) begin

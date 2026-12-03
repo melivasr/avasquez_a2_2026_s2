@@ -1,7 +1,7 @@
-// El controlador atiende un acceso de 16 bits por vez y se encarga de refrescar.
+// Lee bloques alineados de ocho palabras. Las escrituras siguen siendo individuales.
 module sdram_controller #(
-    parameter INIT_CYCLES = 1250,
-    parameter REF_CYCLES = 40
+    parameter INIT_CYCLES = 2000,
+    parameter REF_CYCLES = 60
 )(
     input logic clk,
     input logic request, write,
@@ -11,6 +11,7 @@ module sdram_controller #(
     output wire ready, initialized,
     output logic done = 0,
     output logic [15:0] readdata,
+    output logic [127:0] readburst,
     output wire DRAM_CLK, DRAM_CKE, DRAM_CS_N,
     output logic DRAM_RAS_N, DRAM_CAS_N, DRAM_WE_N,
     output logic [12:0] DRAM_ADDR,
@@ -19,7 +20,7 @@ module sdram_controller #(
     inout wire [15:0] DRAM_DQ
 );
     typedef enum logic [3:0] {ENCENDIDO, CKE_NOP, PRE, REF1, REF2, MODO, LIBRE,
-        REFRESCAR, ACT, COLUMNA, RD1, RD2, RECUPERAR, FIN} estado_t;
+        REFRESCAR, ACT, COLUMNA, CAPTURAR_LECTURA, RECUPERAR, FIN} estado_t;
     estado_t estado = ENCENDIDO;
     logic [$clog2(INIT_CYCLES+1)-1:0] encendido = 0;
     logic [$clog2(REF_CYCLES+1)-1:0] contador_refresh = 0;
@@ -27,6 +28,7 @@ module sdram_controller #(
     logic [15:0] datos;
     logic [1:0] mascara;
     logic escritura;
+    logic [2:0] palabra;
     logic [1:0] dqm;
     // La SDRAM usa el flanco opuesto al del núcleo. Así los comandos y los datos
     // de escritura tienen medio ciclo para estabilizarse. En lectura, la SDRAM pone el dato en DQ.
@@ -54,7 +56,7 @@ module sdram_controller #(
             REF1, REF2, REFRESCAR: {DRAM_RAS_N, DRAM_CAS_N, DRAM_WE_N} = 3'b001;
             MODO: begin
                 {DRAM_RAS_N, DRAM_CAS_N, DRAM_WE_N} = 3'b000;
-                DRAM_ADDR = 13'h020; // CL=2, ráfaga de una palabra
+                DRAM_ADDR = 13'h223; // CAS 2, lectura secuencial de 8 palabras, escritura individual
             end
             ACT: begin
                 {DRAM_RAS_N, DRAM_CAS_N, DRAM_WE_N} = 3'b011;
@@ -66,7 +68,7 @@ module sdram_controller #(
             COLUMNA: begin
                 {DRAM_RAS_N, DRAM_CAS_N, DRAM_WE_N} = {1'b1, 1'b0, !escritura};
                 DRAM_BA = addr[24:23];
-                DRAM_ADDR = {2'b0, 1'b1, addr[9:0]};
+                DRAM_ADDR = {2'b0, 1'b1, addr[9:3], escritura ? addr[2:0] : 3'b0};
                 // Cada bit en 1 de DQM impide escribir el byte correspondiente.
                 dqm = escritura ? ~mascara : 2'b00;
             end
@@ -94,6 +96,7 @@ module sdram_controller #(
             LIBRE: if (!ready) estado <= REFRESCAR;
                    else if (request) begin
                        addr <= address;
+                       palabra <= 0;
                        escritura <= write;
                        datos <= writedata;
                        mascara <= byte_enable;
@@ -101,11 +104,15 @@ module sdram_controller #(
                    end
             REFRESCAR: estado <= LIBRE;
             ACT: estado <= COLUMNA;
-            COLUMNA: if (escritura) estado <= RECUPERAR; else estado <= RD1;
-            // La SDRAM se configuró con latencia de dos ciclos. Se espera en
-            // RD1 y se toma el dato en RD2. Luego se deja tiempo para cerrar la fila.
-            RD1: estado <= RD2;
-            RD2: begin readdata <= DRAM_DQ; estado <= RECUPERAR; end
+            COLUMNA: if (escritura) estado <= RECUPERAR; else estado <= CAPTURAR_LECTURA;
+            // El primer dato está disponible en el siguiente flanco de núcleo
+            // de este estado, con el reloj SDRAM invertido.
+            CAPTURAR_LECTURA: begin
+                readburst[16*palabra +: 16] <= DRAM_DQ;
+                if (palabra == addr[2:0]) readdata <= DRAM_DQ;
+                if (palabra == 7) estado <= RECUPERAR;
+                else palabra <= palabra + 1'b1;
+            end
             RECUPERAR: estado <= FIN;
             FIN: begin done <= 1; estado <= LIBRE; end
             default: estado <= ENCENDIDO;

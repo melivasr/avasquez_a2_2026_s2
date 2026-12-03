@@ -1,0 +1,26 @@
+metrica,unidad,capturas_validas,mediana,minimo,maximo
+ocupacion_hilos,%,3,0.8,0.8,0.8
+xve_activo,%,3,1.4,1.4,1.4
+xve_bloqueado,%,3,4.8,4.8,4.8
+xve_inactivo,%,3,93.8,93.8,93.8
+Computing Task:SIMD Width,carriles,3,32,32,32
+XVE Instructions:ALU0 Instructions,instrucciones XVE,3,498705,496049,499056
+XVE Instructions:ALU1 Instructions,instrucciones XVE,3,1418244411,1409009333,1418880538
+XVE Instructions:XMX instructions,instrucciones XVE,3,0,0,0
+XVE Instructions:Barrier and Sync Instructions,instrucciones XVE,3,83560,83084,83628
+XVE Stall Reasons:Instruction Fetch(%),%,3,0.3,0.3,0.3
+XVE Stall Reasons:Barrier(%),%,3,0.4,0.4,0.4
+XVE Stall Reasons:SBID(%),%,3,3.5,3.5,3.5
+XVE Stall Reasons:Dist or Acc(%),%,3,0.8,0.8,0.8
+XVE Stall Reasons:Send(%),%,3,0.0,0.0,0.0
+XVE Stall Reasons:Pipe(%),%,3,0.1,0.1,0.1
+XVE Stall Reasons:Control(%),%,3,0.2,0.2,0.2
+XVE Stall Reasons:Other(%),%,3,0.0,0.0,0.0
+Instruction Cache Miss Ratio(%),%,3,0.0,0.0,0.0
+"GPU L3:Average Bandwidth, GB/s:Read",GB/s,3,22.590051,22.521858,22.852786
+"GPU L3:Average Bandwidth, GB/s:Write",GB/s,3,20.151806,20.084647,20.384501
+GPU L3:Miss Ratio(%),%,3,0.0,0.0,0.0
+"GPU Memory Bandwidth, GB/sec:Read",GB/s,3,0.035037,0.031911,0.040123
+"GPU Memory Bandwidth, GB/sec:Write",GB/s,3,0.021031,0.012893,0.023171
+duraciones_individuales_train,us acumulados,3,957612.6259999999,950603.816,962152.892
+tiempos_transferencia_opencl,us acumulados,3,50.908,48.775999999999996,51.792
