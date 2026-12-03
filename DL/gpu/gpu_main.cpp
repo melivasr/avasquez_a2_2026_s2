@@ -45,6 +45,7 @@
 #include <string>
 #include <vector>
 
+#include "opencl_profile.h"
 #include "runtime.h"
 #include "mnist.h"
 
@@ -336,8 +337,11 @@ int run(int argc, char** argv) {
     CK(clSetKernelArg(kern, 18, es, fp64 ? (const void*)&lr_d : (const void*)&lr_f));
 
     // ---------- Entrenamiento (zona cronometrada) ----------
-    std::vector<cl_event> evs;   // un evento por lanzamiento (solo con DL_PROFILE)
-    std::vector<int> cnts;       // imagenes de cada lanzamiento
+    const char* diagnostic_flag = std::getenv("DL_PROFILE_DIAG");
+    const bool profile_diagnostic = prof && diagnostic_flag && std::strcmp(diagnostic_flag, "1") == 0;
+    const bool profile_deferred = prof && std::getenv("DL_PROFILE_DEFERRED");
+    OpenClProfile profile(profile_diagnostic);
+    if (prof) profile.correlate(dev, "inicio");
     double host_enqueue_us = 0;
     auto t0 = std::chrono::steady_clock::now();
     const size_t gsz = (size_t)P, lsz = (size_t)P;   // global = local -> 1 work-group
@@ -353,8 +357,7 @@ int run(int argc, char** argv) {
             if (prof) {
                 host_enqueue_us += std::chrono::duration<double, std::micro>(
                     std::chrono::steady_clock::now() - l0).count();
-                evs.push_back(ev);
-                cnts.push_back(count);
+                profile.add(ev, count);
             }
             if (std::getenv("DL_SYNC")) {
                 CK(clFinish(q));
@@ -363,11 +366,14 @@ int run(int argc, char** argv) {
                             << std::chrono::duration_cast<std::chrono::microseconds>(
                                     std::chrono::steady_clock::now() - l0).count() << "\n";
             }
+            if (prof && !profile_deferred && (start / G + 1) % 32 == 0) profile.collect();
         }
         if (metrics) {
             CK(clFinish(q));
             epoch_ms.push_back(std::chrono::duration<double, std::milli>(
                 std::chrono::steady_clock::now() - t0).count());
+            if (prof && !profile_deferred) profile.collect(true);
+            if (prof) profile.correlate(dev, "epoca");
         }
     }
     if (!metrics) CK(clFinish(q));
@@ -376,39 +382,11 @@ int run(int argc, char** argv) {
 
     // ---------- Profiling: tiempo por kernel vs tiempo total (stderr) ----------
     if (prof) {
-        auto ts = [&](cl_event e, cl_profiling_info p) {
-            cl_ulong v = 0;
-            CK(clGetEventProfilingInfo(e, p, sizeof(v), &v, nullptr));
-            return v;
-        };
-        size_t res = 0;
-        CK(clGetDeviceInfo(dev, CL_DEVICE_PROFILING_TIMER_RESOLUTION, sizeof(res), &res, nullptr));
-        std::vector<double> per_img;
-        double sum_k = 0, sum_gap = 0;
-        cl_ulong prev_end = 0;
-        size_t bad = 0;
-        for (size_t i = 0; i < evs.size(); i++) {
-            cl_ulong st = ts(evs[i], CL_PROFILING_COMMAND_START);
-            cl_ulong en = ts(evs[i], CL_PROFILING_COMMAND_END);
-            if (en <= st || st < prev_end) bad++;          // timestamps sospechosos
-            double k = en > st ? (en - st) / 1e3 : 0;                    // us
-            sum_k += k;
-            per_img.push_back(k / cnts[i]);
-            if (i && st >= prev_end) sum_gap += (st - prev_end) / 1e3;
-            prev_end = en;
-            clReleaseEvent(evs[i]);
-        }
-        if (!per_img.empty()) {
-            std::vector<double> sv = per_img;
-            std::sort(sv.begin(), sv.end());
-            std::cerr << "PROF resolucion timer: " << res << " ns | lanzamientos: " << evs.size()
-                      << " | anomalias: " << bad << "\n"
-                      << "PROF suma kernels: " << sum_k << " us | suma huecos: " << sum_gap
-                      << " us | total reloj pared: " << elapsed.count() << " us\n"
-                      << "PROF lanzamiento host: " << host_enqueue_us << " us\n"
-                      << "PROF us/imagen (kernel) min/mediana/max: "
-                      << sv.front() << " / " << sv[sv.size() / 2] << " / " << sv.back() << "\n";
-        }
+        profile.collect(true);
+        profile.correlate(dev, "fin");
+        size_t resolution = 0;
+        CK(clGetDeviceInfo(dev, CL_DEVICE_PROFILING_TIMER_RESOLUTION, sizeof(resolution), &resolution, nullptr));
+        profile.report(resolution, elapsed.count(), host_enqueue_us);
     }
 
     // ---------- Leer resultados ----------

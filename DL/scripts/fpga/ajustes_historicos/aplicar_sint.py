@@ -42,7 +42,7 @@ for a, b in (("(ld_row / L) * f_ni(ld_lay)", "f_rowoff(ld_lay, ld_row / L)"),
     s2 = s2.replace(a, b)
 
 # ---------- mut_dl.py: M7 nuevo y M17..M20 ----------
-f3 = "scripts/mut_dl.py"; s3 = leer(f3)
+f3 = "scripts/fpga/simulacion/mut_dl.py"; s3 = leer(f3)
 if "M17" in s3: sys.exit("mut_dl.py ya editado")
 M7 = ''' "M7  salto de raddr del backward (capa 2) sin el -1":("2'd2: f_bstep = (P2 - 1) * 128;","2'd2: f_bstep = P2 * 128;"),\n'''
 s3, n = re.subn(r'^ "M7 .*\n', lambda m: M7, s3, flags=re.M)

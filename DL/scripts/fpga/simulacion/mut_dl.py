@@ -2,7 +2,7 @@
 # INTEGRACION (bases por capa, enrutado de dz, LOADX, secuenciacion, estadisticas). Los modulos
 # internos (lane, arbol, UPDATE...) ya tienen sus propias mutaciones (mut_backward.py, mut_update.py).
 # Uso (desde sim/, con los vectores m2 = ../src/emulador fixed 1 --n=2 ... --vectores=m2):
-#   python3 ../scripts/mut_dl.py [M1 M2 ...]        (sin argumentos: todos)   env LS="7 32 64"
+#   python3 ../scripts/fpga/simulacion/mut_dl.py [M1 M2 ...]        (sin argumentos: todos)   env LS="7 32 64"
 # Cada mutante introduce UN error en una copia del RTL y corre sim_dl.sh. Un error de COMPILACION no
 # cuenta como deteccion (se informa aparte). "SOBREVIVE" = ninguna configuracion lo detecta.
 # M11 es EQUIVALENTE (D_W1 es un ciclo de margen): debe sobrevivir.
@@ -39,7 +39,7 @@ for nombre, (a, b) in MUT.items():
     s = open(f"{d}/{F}").read(); assert s.count(a) == 1, (nombre, a, s.count(a))
     open(f"{d}/{F}", "w").write(s.replace(a, b))
     t0 = time.time()
-    r = subprocess.run(f"RTL={d} sh ../scripts/sim_dl.sh m2 2 1 {LS}", shell=True, capture_output=True, text=True)
+    r = subprocess.run(f"RTL={d} sh ../scripts/fpga/simulacion/sim_dl.sh m2 2 1 {LS}", shell=True, capture_output=True, text=True)
     txt = r.stdout + r.stderr
     if "fallo la compilacion" in txt: res = "ERROR DE COMPILACION (mutante invalido)"
     elif r.returncode != 0:

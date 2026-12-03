@@ -2,7 +2,7 @@
 
 ROOT := $(abspath ../..)
 RTL := $(abspath .)
-SCRIPTS := $(ROOT)/DL/scripts
+SCRIPTS := $(ROOT)/DL/scripts/fpga
 JTAG_TCL := $(RTL)/Jtag/leer_resultados_jtag.tcl
 BOARD := $(RTL)/board
 DATASET_DIR ?= $(ROOT)/DL/data/mnist

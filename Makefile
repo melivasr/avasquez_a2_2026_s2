@@ -36,22 +36,19 @@ report:
 
 
 PERF_EVENTS ?= cycles,instructions,cache-references,cache-misses
-PERF_FP64 ?= 0
-profile-sequential profile-simd: EPOCHS ?= 30
-profile-sequential profile-simd:
-	$(EXPERIMENT) profile --model $(@:profile-%=%) $(OPTIONS) --repetitions $(REPETITIONS) \
-		--perf-events "$(PERF_EVENTS)" $(if $(filter 1,$(PERF_FP64)),--perf-fp64) $(if $(CPU),--cpu $(CPU)) $(if $(CAMPAIGN),--campaign "$(CAMPAIGN)")
-
+CPU ?= 0
+EXPERIMENT_GPU ?= A
+profile-sequential profile-simd profile-gpu: EPOCHS ?= $(if $(filter B,$(EXPERIMENT_GPU)),5,30)
+profile-sequential profile-simd profile-gpu:
+	$(EXPERIMENT) profile --model $(@:profile-%=%) --experiment $(if $(filter profile-gpu,$@),$(EXPERIMENT_GPU),A) \
+		$(OPTIONS) --images-list $(IMAGES_LIST) --repetitions $(REPETITIONS) --cpu $(CPU) \
+		--perf-events "$(PERF_EVENTS)" $(if $(CAMPAIGN),--campaign "$(CAMPAIGN)") \
+		$(if $(PROFILE_BIN),--profile-bin "$(PROFILE_BIN)") $(if $(VTUNE),--vtune "$(VTUNE)") \
+		$(if $(filter 1,$(PROFILE_SMOKE)),--profile-smoke)
 
 validate-simd validate-gpu: EPOCHS ?= 30
 validate-simd validate-gpu:
 	$(EXPERIMENT) validate --model $(@:validate-%=%) $(OPTIONS) --repetitions 1
-
-EXPERIMENT_GPU ?= A
-profile-gpu: EPOCHS ?= $(if $(filter B,$(EXPERIMENT_GPU)),5,30)
-profile-gpu:
-	$(EXPERIMENT) profile --model gpu --experiment $(EXPERIMENT_GPU) $(OPTIONS) \
-		--images-list $(IMAGES_LIST) --repetitions $(REPETITIONS) $(if $(CAMPAIGN),--campaign "$(CAMPAIGN)")
 
 import-profile:
 	$(EXPERIMENT) import-profile --model "$(MODEL)" --campaign "$(CAMPAIGN)" --profile-csv "$(PROFILE_CSV)"

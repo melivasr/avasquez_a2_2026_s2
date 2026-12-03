@@ -89,7 +89,7 @@
     });
     parent.append(dl);
   }
-  function chart(parent, {title, xLabel, yLabel, series, bars, reference, axisMax, log = false, logX = log, roundedY = false, ticks, referenceLabel}) {
+  function chart(parent, {title, xLabel, yLabel, series, bars, reference, axisMax, log = false, logX = log, roundedY = false, ticks, referenceLabel, decadeTicks, linearYTicks, ceilingMarks = []}) {
     const column = Boolean(bars);
     const all = column ? bars : series.flatMap(s => s.values);
     const observations = all.filter(p => p.y != null && Number.isFinite(p.y) && (!logX || p.x > 0) && (!log || p.y > 0));
@@ -100,8 +100,9 @@
     const root = svg("svg",{viewBox:`0 0 ${width} ${height}`,role:"img","aria-label":`${title}. ${xLabel}; ${yLabel}`});
     const line = (x1,y1,x2,y2,color,extra={}) => root.append(svg("line",{x1,y1,x2,y2,stroke:color,...extra}));
     const label = (x,y,text,extra={}) => root.append(svg("text",{x,y,...extra},text));
-    const scale = n => log ? Math.log10(n) : n;
-    const scaleX = logX ? Math.log10 : n => n;
+    const decadeScale = n => n <= 1 ? n : 1 + Math.log10(n);
+    const scale = decadeTicks ? decadeScale : n => log ? Math.log10(n) : n;
+    const scaleX = decadeTicks ? decadeScale : logX ? Math.log10 : n => n;
     const xs = observations.map(p=>scaleX(p.x));
     const extent = ticks ? [...xs,...ticks.map(scaleX)] : xs;
     const minX = Math.min(...extent), maxX = Math.max(...extent);
@@ -115,13 +116,20 @@
     const y = n => bottom-(scale(n)-lower)/(upper-lower)*(bottom-top);
     const x = n => column ? left+(n+.5)*(right-left)/bars.length :
       minX === maxX ? (left+right)/2 : left+(scaleX(n)-minX)/(maxX-minX)*(right-left);
-    for (let i=0;i<=divisions;i++) {
-      const value=lower+(upper-lower)*i/divisions, tick=log ? 10**value : value;
+    const yTicks = decadeTicks || linearYTicks || Array.from({length:divisions+1},(_,i)=>{
+      const value=lower+(upper-lower)*i/divisions;
+      return log ? 10**value : value;
+    });
+    for (const tick of yTicks) {
       line(left,y(tick),right,y(tick),"#e1e6e7");
-      label(left-8,y(tick)+4,fmt(tick),{"text-anchor":"end"});
+      if (ceilingMarks.some(mark=>Math.abs(y(tick)-y(mark.value))<11)) continue;
+      label(left-8,y(tick)+4,decadeTicks ? String(tick) : fmt(tick),{"text-anchor":"end"});
     }
     line(left,bottom,right,bottom,"#7a8a91");
     line(left,top,left,bottom,"#7a8a91");
+    for (const {value,color} of ceilingMarks) {
+      label(left-8,y(value)+4,fmt(value),{"text-anchor":"end",fill:color});
+    }
     if (reference != null) {
       line(left,y(reference),right,y(reference),"#748389",{"stroke-dasharray":"5 4"});
       if (referenceLabel) label(right-4,y(reference)-6,referenceLabel,{"text-anchor":"end"});
@@ -152,7 +160,7 @@
         const px=x(v);
         if (px<left || px>right || px-previous<42) return;
         line(px,bottom,px,bottom+4,"#7a8a91");
-        label(px,bottom+19,fmt(v),{"text-anchor":"middle"});
+        label(px,bottom+19,decadeTicks ? String(v) : fmt(v),{"text-anchor":"middle"});
         previous=px;
       });
       [...series.filter(s=>!s.baseline), ...series.filter(s=>s.baseline)].forEach(s=>{
@@ -245,7 +253,8 @@
           m==="gpu" && gflops!==null ? fmt(gflops)+" (estimado)" : fmt(gflops),
           fmt(mean(rows,"ancho_banda_GB_s")),fmt(mean(rows,"intensidad_flop_byte"))];
       }));
-    comparison.append(el("p","method","El speedup se calcula con los tiempos del benchmark. El perfil mide el tráfico de toda la DRAM del sistema durante cada corrida."));
+    comparison.append(el("p","method","En CPU y GPU, el programa cronometra el entrenamiento desde la computadora. En FPGA, se leen los ciclos de Craft21 por Virtual JTAG y se dividen entre la frecuencia de la placa. El speedup compara cada tiempo medio con el de Secuencial, y el throughput indica cuántas imágenes se procesan por segundo."));
+    comparison.append(el("p","method","En la tabla de perfilado, perf stat lee los contadores IMC (del controlador de memoria integrado) para medir el tráfico de toda la DRAM del sistema. Los GFLOP/s y los GB/s se calculan dividiendo las operaciones y los bytes por el tiempo perfilado. La intensidad aritmética indica cuántos FLOPs corresponden a cada byte."));
     const analyticalModels=["sequential","simd","gpu"].filter(m=>main[m]?.analitico?.length);
     if (analyticalModels.length) table(comparison,["Modelo analítico","Bytes lógicos leídos","Bytes lógicos escritos","FLOP/byte lógico"],
       analyticalModels.map(m=>{
@@ -363,9 +372,9 @@
   function sequential(view) {
     const c=main.sequential;
     const processor=c?.metadata.hardware_host?.["model name"] || "Secuencial";
-    view.append(el("p","method",processor+" ejecuta el entrenamiento de forma secuencial, con SGD por imagen y operaciones en FP64."));
+    view.append(el("p","method","El entrenamiento se ejecuta en "+processor+". SGD procesa una imagen a la vez y actualiza los pesos en FP64."));
     const results=section(view,"resultados","Resultados de Secuencial",
-      "Aquí se muestran los resultados de Secuencial, la referencia que se usa para calcular el speedup y las diferencias numéricas. Las comparaciones están en Métricas generales.");
+      "Esta versión sirve de referencia para calcular el speedup y comparar los resultados numéricos. En Métricas generales puedes ver la comparación entre implementaciones.");
     const links=el("div","section-links");
     for (const [target,label] of [["aprendizaje","Calidad del aprendizaje"],["escalabilidad","Escalabilidad"],
       ["diferencia","Diferencia numérica"]]) {
@@ -395,10 +404,10 @@
     }));
     details("Diferencia numérica respecto a Secuencial",
       ["Implementación","Época","|Δ MSE|","|Δ accuracy| (pp)"],differences);
-    const profile=section(view,"cpu","Perfilado CPU","El IPC indica cuántas instrucciones se completan por ciclo. Los contadores de perf cubren el proceso completo, incluida la preparación. El cronómetro del entrenamiento se registra aparte.");
+    const profile=section(view,"cpu","Perfilado CPU","perf mide las instrucciones, los ciclos y los eventos de caché durante todo el proceso, incluida la preparación. El IPC es el promedio de instrucciones completadas por ciclo. El programa mide por separado cuánto tarda el entrenamiento.");
     table(profile,["Métrica","Valor medio","Unidad"],cpuMetrics.map(([k,label,unit])=>[label,fmt(cpuProfile("sequential",k)),unit]));
     if (!c?.roofline?.length)
-      profile.append(el("p","method","Secuencial aparecerá en el Roofline de CPU cuando estén disponibles las operaciones FP64 y los bytes IMC para 10 000 imágenes y 30 épocas, junto con techos compatibles."));
+      profile.append(el("p","method","Secuencial aparecerá en el Roofline de CPU cuando estén disponibles las operaciones FP64, los bytes medidos por el IMC (controlador de memoria integrado) y los techos compatibles para 10 000 imágenes y 30 épocas."));
     if (c?.profiling?.length && cpuProfile("sequential","gflops")===null) {
       profile.append(el("p","method","El perfil actual no incluye los contadores FP64 necesarios para calcular los GFLOP/s."));
     }
@@ -408,7 +417,7 @@
     counterSource(profile,c);
     if (!c?.profiling?.length) empty(profile,"Todavía no hay un perfil de CPU registrado para esta campaña.");
     const stability=section(view,"estabilidad","Estabilidad de las mediciones",
-      "La línea une los tiempos en el orden en que se midieron. La media y el intervalo de confianza resumen la variación entre corridas.");
+      "La línea muestra los tiempos en el orden en que se hicieron las corridas. La media resume cuánto tardaron en promedio y el intervalo de confianza indica la precisión de esa media.");
     const r=summary("sequential");
     const low=scaled(r,"tiempo_total_ic95_inferior",.001), high=scaled(r,"tiempo_total_ic95_superior",.001);
     metrics(stability,[["Media",indicator(scaled(r,"tiempo_total_media_ms",.001),"s")],
@@ -436,40 +445,53 @@
     const comparable=entries.filter(({r})=>JSON.stringify([r.alcance_memoria,r.precision,r.nivel_memoria || "DRAM"])===selected);
     if (!comparable.length) {empty(roof,"La gráfica estará disponible cuando haya puntos medidos y techos compatibles.");return;}
     if (comparable[0].r.alcance_memoria==="DRAM sistema") {
-      roof.append(el("p","method","Los contadores IMC miden todos los bytes físicos que pasan por la DRAM del sistema durante cada corrida."));
+      roof.append(el("p","method","Los contadores IMC (del controlador de memoria integrado) miden todos los bytes físicos que pasan por la DRAM del sistema durante cada corrida."));
       if (model==="gpu") {
-        roof.append(el("p","method","Cada punto de GPU usa los FLOP estimados de train y el tiempo de la ejecución completa. La intensidad cambia entre corridas cuando cambia el tráfico total de DRAM."));
-        roof.append(el("p","method","El microbenchmark del techo lanza 32 768 work-items. El kernel train trabaja con un solo grupo de 128, así que la eficiencia se interpreta frente a una carga con mayor paralelismo."));
+        roof.append(el("p","method","Cada punto corresponde a una corrida. Para calcularlo se usan los FLOPs estimados de train, el tiempo de la corrida completa y el tráfico total de DRAM medido en ese intervalo."));
       }
     }
     const intensities=comparable.flatMap(({r})=>[+r.intensidad_flop_byte,r.pico_gflops/r.pico_GB_s]);
-    const xMax=Math.max(...intensities)*1.1;
+    const gpu = model === "gpu";
+    const decades = max => Array.from({length:Math.max(3,Math.ceil(Math.log10(max)))+2},
+      (_,i)=>i===0 ? 0 : 10**(i-1));
+    const xTicks = gpu ? decades(Math.max(...intensities)) : null;
+    const yTicks = gpu ? decades(Math.max(...comparable.flatMap(({r})=>[+r.gflops,+r.pico_gflops]))) : null;
+    const xMax=gpu ? xTicks.at(-1) : Math.max(...intensities)*1.1;
     const series=[];
     for (const k of eligible) {
       const results=comparable.filter(item=>item.k===k).map(item=>item.r);
       if (!results.length) continue;
       const {pico_gflops:peak,pico_GB_s:bw}=results[0];
       const same=results.filter(r=>+r.pico_gflops===+peak && +r.pico_GB_s===+bw);
+      const bend = peak/bw;
       series.push({name:"Techo · "+models[k][0],color:models[k][1],theory:true,
-        values:[0,peak/bw,xMax].map(x=>({x,y:Math.min(peak,bw*x)}))});
+        values:[0,bend,xMax].map(x=>({x,y:Math.min(peak,bw*x)}))});
       series.push({...implementation(k,same.map(r=>({x:+r.intensidad_flop_byte,y:+r.gflops}))),scatter:true});
     }
+    if (gpu) roof.append(el("p","method","Los ejes son lineales de 0 a 1 y logarítmicos a partir de 1."));
+    const ceilingMarks = eligible.flatMap(k=>{
+      const first = comparable.find(item=>item.k===k);
+      return first ? [{value:+first.r.pico_gflops,color:models[k][1]}] : [];
+    });
+    const linearYTicks = model==="simd" ? [0,10,100] : null;
     chart(grid(roof),{title,xLabel:"Intensidad aritmética (FLOP/byte)",
-      yLabel:"Rendimiento (GFLOP/s)",ticks:Array.from({length:5},(_,i)=>xMax*i/4),series});
+      yLabel:"Rendimiento (GFLOP/s)",ticks:xTicks || Array.from({length:5},(_,i)=>xMax*i/4),
+      decadeTicks:yTicks,linearYTicks,axisMax:(yTicks || linearYTicks)?.at(-1),
+      ceilingMarks,series});
     const diagnostic=comparable.filter(({r})=>numeric(r.eficiencia_roofline_pct)!==null);
     if (diagnostic.length) roof.append(el("p","method","Memory bound y Compute bound indican qué techo es menor para la intensidad de cada corrida. Para confirmar qué limita el entrenamiento hacen falta mediciones adicionales."));
     if (diagnostic.length) {
       const container=el("details","scalability-details");
       container.append(el("summary","","Ver eficiencia Roofline por repetición"));
       roof.append(container);
-      table(container,["Implementación","Repetición","Transición (FLOP/byte)","Región predicha","Eficiencia (%)"],
-        diagnostic.map(({k,r})=>[models[k][0],r.repeticion_perfil,fmt(r.punto_transicion),
+      table(container,["Implementación","Repetición","Transición (FLOP/byte)","Intensidad aritmética (FLOP/byte)","Región predicha","Eficiencia (%)"],
+        diagnostic.map(({k,r})=>[models[k][0],r.repeticion_perfil,fmt(r.punto_transicion),fmt(r.intensidad_flop_byte),
           r.region_roofline,fmt(r.eficiencia_roofline_pct)]));
     }
   }
   function simd(view) {
     const profile=section(view,"vectorizacion","Vectorización y comportamiento de memoria",
-      "AVX2 puede trabajar con cuatro valores FP64 por vector. Los contadores distinguen operaciones escalares y vectoriales. Los ciclos, el IPC y los fallos de caché ayudan a comparar CPU SIMD con Secuencial.");
+      "Con AVX2, una instrucción puede operar sobre cuatro valores FP64 a la vez. Los contadores de perf permiten calcular qué proporción del trabajo fue vectorial y comparar los ciclos, el IPC y los fallos de caché con Secuencial.");
     const seqRows=main.sequential?.profiling || [], simdRows=main.simd?.profiling || [];
     const sameScope=compatibleCpu(seqRows[0],simdRows[0]);
     const compare=(m,k)=>{
@@ -497,7 +519,7 @@
     table(profile,["Métrica","Unidad","Secuencial","CPU SIMD"],complementary.map(([k,label,unit])=>
       [label,unit,fmt(compare("sequential",k)),fmt(compare("simd",k))]));
     counterSource(profile,main.simd);
-    if (!sameScope) empty(profile,"La comparación directa requiere perfiles en el mismo núcleo, con la misma unidad de monitoreo y el mismo alcance.");
+    profile.append(el("p","method","perf stat registra los ciclos, las instrucciones, las operaciones FP64 y los eventos de caché. Los contadores IMC (del controlador de memoria integrado) miden el tráfico físico de DRAM del sistema."));
     const plots=grid(profile);
     for (const [key,title,unit] of [["instrucciones","Instrucciones retiradas según la cantidad de imágenes","Instrucciones"],
       ["gflops","Rendimiento aritmético según la cantidad de imágenes","GFLOP/s"],
@@ -512,7 +534,7 @@
   function gpu(view) {
     const meta=main.gpu?.metadata || {};
     const kernel=section(view,"kernels","Lanzamiento y ejecución de kernels",
-      (meta.gpu_modelo?meta.gpu_modelo+" · ":"")+"OpenCL registra cuánto tarda el kernel train en ejecutarse. También se mide cuánto tarda el host en enviar cada lanzamiento a la cola.");
+      (meta.gpu_modelo?meta.gpu_modelo+" · ":"")+"Los eventos de OpenCL miden cuánto tarda train en ejecutarse en la GPU. Por separado, el cronómetro del host mide cuánto tarda en enviar cada lanzamiento a la cola.");
     const rows=main.gpu?.kernels || [], counters=main.gpu?.contadores || [];
     counterSource(kernel,main.gpu);
     const plots=grid(kernel), names=[...new Set([...rows,...counters].map(r=>r.kernel))].filter(Boolean);
@@ -524,24 +546,29 @@
       }))});
     }
     if (!rows.length) empty(kernel,"Todavía no hay tiempos de ejecución OpenCL para esta campaña.");
-    if (mean(rows,"ocupacion_pct")===null && mean(counters,"ocupacion_pct")===null) {
-      kernel.append(el("p","method","La ocupación estará disponible cuando se importe una medición compatible de la GPU."));
-    }
-    table(kernel,["Kernel","Invocaciones","Media (µs)","GB/s","FLOP/byte","GFLOP/s"],names.map(name=>{
+    const memoryColumns=[["ancho_banda_GB_s","GB/s"],["intensidad_flop_byte","FLOP/byte"]]
+      .filter(([key])=>[...rows,...counters].some(r=>r.kernel && numeric(r[key])!==null));
+    table(kernel,["Kernel","Invocaciones por corrida","Tiempo medio por invocación (µs)",...memoryColumns.map(([,label])=>label),"GFLOP/s"],names.map(name=>{
       const sample=rows.filter(r=>r.kernel===name);
       const measured=counters.filter(r=>r.kernel===name);
       const gflops=mean(measured,"gflops") ?? mean(sample,"gflops");
       const estimate=mean(sample,"gflops_estimados");
-      return [name,...["lanzamientos","tiempo_promedio_us","ancho_banda_GB_s","intensidad_flop_byte"]
+      return [name,...["lanzamientos","tiempo_promedio_us",...memoryColumns.map(([key])=>key)]
         .map(k=>fmt(mean(sample,k) ?? mean(measured,k))),
         gflops===null && estimate!==null ? fmt(estimate)+" (estimado)" : fmt(gflops)];
     }));
+    if (rows.length) {
+      kernel.append(el("p","method","Para cada corrida, se divide el tiempo acumulado del kernel entre el número de invocaciones. La tabla muestra el promedio de esos valores entre las repeticiones."));
+    }
+    if (mean(rows,"gflops_estimados")!==null) {
+      kernel.append(el("p","method","Los GFLOP/s se estiman a partir de las operaciones del código de train y del tiempo que tarda en ejecutarse."));
+    }
     const logical=main.gpu?.analitico || [];
     if (logical.length) table(kernel,["Modelo analítico de train","Bytes leídos","Bytes escritos","FLOP/byte lógico"],
       [["Memoria global OpenCL",fmt(mean(logical,"bytes_lectura_logicos")),fmt(mean(logical,"bytes_escritura_logicos")),
         fmt(mean(logical,"intensidad_logica_flop_byte"))]]);
     const memory=section(view,"memoria","Ocupación y memoria",
-      "Los contadores IMC registran el tráfico físico de la memoria compartida del sistema. Los bytes que usa el kernel y las transferencias explícitas describen el trabajo a otros niveles.");
+      "perf stat lee los contadores IMC (del controlador de memoria integrado) para medir el tráfico físico de DRAM de todo el sistema. Los bytes que usa el kernel y las transferencias explícitas describen el trabajo a otros niveles.");
     const endToEnd=main.gpu?.end_to_end || [];
     if (endToEnd.length) {
       table(memory,["Alcance","Tiempo (s)","GFLOP/s estimados","GB/s","FLOP/byte estimados"],
@@ -580,28 +607,28 @@
   function fpga(view) {
     const c=main.fpga, p=c?.profiling || [], recorded=c || scaling.fpga, resource=recorded?.resources?.[0];
     const hw=section(view,"hardware","Hardware y perfil del acelerador",
-      "Craft21 coordina el entrenamiento con pesos de punto fijo Q20. El contador BUSY registra los ciclos en que el acelerador está ocupado, incluidas las esperas.");
+      "El entrenamiento se ejecuta en la placa DE1-SoC con pesos en punto fijo Q20. Craft21 cuenta los ciclos de entrenamiento y el tiempo se obtiene al dividir esos ciclos entre la frecuencia de operación. El contador BUSY incluye los ciclos de trabajo y de espera del acelerador.");
     metrics(hw,[["Dispositivo","DE1-SoC · Altera Cyclone V 5CSEMA5F31C6N"],["Lanes",fmt(summary("fpga")?.unidades_paralelas)],
       ["Ciclos totales de Craft21",fmt(mean(p,"ciclos_totales"))],
       ["Actividad BUSY",indicator(mean(p,"utilizacion_acelerador_pct"),"%")]]);
     const phase=section(view,"fases","Costo por fase",
-      "La gráfica suma los ciclos de cada fase por corrida. Así se puede ver cuánto cuesta leer las muestras, propagar las activaciones y actualizar los pesos.");
+      "La gráfica muestra cuántos ciclos se dedican a cada fase del entrenamiento. Cada barra es el promedio entre corridas del total de ciclos de esa fase.");
     const phases=["loadx","forward","delta","backward","update"];
     chart(grid(phase),{title:"Ciclos de reloj por fase del entrenamiento en FPGA",xLabel:"Fase del entrenamiento",
       yLabel:"Ciclos de reloj",bars:phases.map(k=>({label:k.toUpperCase(),y:mean(p,"ciclos_"+k),color:models.fpga[1]}))});
     if (!p.length) empty(phase,"Todavía no hay un perfil completo de FPGA para 10 000 imágenes y 30 épocas.");
     const memory=section(view,"sdram","Memoria SDRAM",
-      "Durante el entrenamiento, LOADX lee de SDRAM una imagen ya cargada y su etiqueta. El ancho de banda se calcula con los 785 bytes útiles de cada muestra y el tiempo se expresa por imagen.");
+      "Durante el entrenamiento, LOADX lee de la SDRAM la imagen y su etiqueta, que ya están cargadas en la placa. El ancho de banda útil se calcula a partir de los 785 bytes por muestra y el tiempo que toma leerlos.");
     metrics(memory,[["Ancho de banda útil",indicator(mean(p,"ancho_banda_sdram_MB_s"),"MB/s")],
       ["Tiempo efectivo de carga",indicator(mean(p,"tiempo_carga_imagen_ms"),"ms/img")]]);
     const trend=section(view,"escala","Comportamiento del acelerador según imágenes",
-      `El experimento B mantiene ${scalabilityEpochs} épocas y cambia la cantidad de imágenes. Los ciclos por imagen y el ancho de banda de LOADX salen del mismo historial de la FPGA.`);
+      `En el experimento B cambia la cantidad de imágenes y se mantienen ${scalabilityEpochs} épocas. Los ciclos por imagen y el ancho de banda de LOADX se calculan con el historial de cada corrida en la FPGA.`);
     const plots=grid(trend);
     for (const [key,title,unit] of [["ciclos_por_imagen","Ciclos medios de procesamiento por imagen en FPGA","Ciclos/imagen"],
       ["ancho_banda_sdram_MB_s","Ancho de banda efectivo de SDRAM según la carga","MB/s"]]) profileTrend(plots,"fpga",title,key,unit);
     if (!plots.children.length) empty(trend);
     const physical=section(view,"recursos","Recursos físicos",
-      "El informe de Quartus indica cuántos recursos ocupa el diseño que se usó en la campaña. La frecuencia de operación es la de la corrida y Fmax es la máxima que estimó Quartus.");
+      "El informe de Quartus muestra cuántos recursos utiliza el diseño. La frecuencia de operación es la que se usó en la campaña. Fmax es la frecuencia máxima que estimó Quartus para ese diseño.");
     metrics(physical,[["Frecuencia de operación",indicator(scaled(resource,"frecuencia_hz",1e-6),"MHz")],
       ["Fmax de Quartus",indicator(numeric(resource?.fmax_core_mhz),"MHz")]]);
     for (const [name,key] of [["ALM","alm"],["Registros","registros"],["M10K","m10k"],["DSP","dsp"]]) {
@@ -616,7 +643,7 @@
       physical.append(entry);
     }
     const jtag=section(view,"jtag","Comunicación Virtual JTAG",
-      "Cuando se carga MNIST, el tiempo de escritura por JTAG se registra aparte de la lectura de verificación. La restauración, la configuración y la recuperación de resultados se miden fuera del entrenamiento.");
+      "La computadora usa quartus_stp y un script Tcl para leer por Virtual JTAG los contadores de la placa y el historial de MSE y accuracy por época. El script cronometra la carga y verificación de MNIST, la configuración y la recuperación de resultados por separado del entrenamiento.");
     table(jtag,["Operación","Frecuencia","Tiempo (s)"],[
       ["Carga inicial de MNIST","Una vez por carga","mnist_carga"],
       ["Restauración y configuración","Media por repetición","restauracion_y_configuracion"],

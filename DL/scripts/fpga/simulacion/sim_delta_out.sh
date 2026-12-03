@@ -3,12 +3,12 @@
 # sim_delta_out.sh - prueba de delta_out contra la traza del emulador
 # Uso (desde sim/):
 #   ../src/emulador fixed 20 --n=100 --pesos=../src/pesos_iniciales.bin --vectores=vd
-#   sh ../scripts/sim_delta_out.sh vd
+#   sh ../scripts/fpga/simulacion/sim_delta_out.sh vd
 # Simula TODAS las lineas de PREF_delta.hex (100 imagenes x 20 epocas = 2000).
 # ============================================================
 set -e
 P=${1:?Falta el prefijo (el de --vectores=)}
-RTL=${RTL:-$(dirname "$0")/../rtl/acelerador}
+RTL=${RTL:-$(dirname "$0")/../../../rtl/acelerador}
 if [ ! -f "${P}_delta.hex" ]; then
   echo "ERROR: no existe ${P}_delta.hex en $(pwd)."
   echo "Genera la traza primero, desde sim/:"

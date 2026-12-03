@@ -4,14 +4,14 @@
 # (--test-update) para los 3 redondeos y los verifica con check_update.py (Python independiente).
 #
 # Uso (desde sim/):
-#   sh ../scripts/gen_vectores_update.sh [NSEM] [T]    (NSEM semillas por caso, def. 2; T imagenes, def. 4)
+#   sh ../scripts/fpga/simulacion/gen_vectores_update.sh [NSEM] [T]    (NSEM semillas por caso, def. 2; T imagenes, def. 4)
 # Deja los vectores en sim/ con prefijo  su_<modo>_c<caso>_s<semilla>  y termina con codigo != 0 si algo falla.
 # ============================================================
 set -e
 NSEM=${1:-2}
 T=${2:-4}
 EMU=${EMU:-../src/emulador}
-CHK=${CHK:-../scripts/check_update.py}
+CHK=${CHK:-../scripts/fpga/simulacion/check_update.py}
 [ -x "$EMU" ] || { echo "ERROR: no existe $EMU (compila con 'make emulador' en src/)"; exit 1; }
 [ -f "$CHK" ] || { echo "ERROR: no existe $CHK"; exit 1; }
 fallos=0

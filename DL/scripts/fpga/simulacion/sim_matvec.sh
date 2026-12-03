@@ -3,8 +3,8 @@
 # sim_matvec.sh  -  regresion de motor_matvec contra el emulador
 #
 # Uso (desde src/, donde estan los vec_*.hex):
-#   ../scripts/sim_matvec.sh PREFIJO [L1 L2 ...]
-#   p. ej.:  sh ../scripts/sim_matvec.sh vb 7 32 48
+#   ../scripts/fpga/simulacion/sim_matvec.sh PREFIJO [L1 L2 ...]
+#   p. ej.:  sh ../scripts/fpga/simulacion/sim_matvec.sh vb 7 32 48
 #
 # Para cada L simula las 3 capas y compara z y a bit a bit con los
 # vectores de:  ./emulador fixed 1 --n=1 --vectores=PREFIJO
@@ -14,7 +14,7 @@ set -e
 P=${1:?Falta el prefijo de los vectores (el de --vectores=)}
 shift
 LS=${*:-"7 32 48"}
-RTL=${RTL:-$(dirname "$0")/../rtl/acelerador}
+RTL=${RTL:-$(dirname "$0")/../../../rtl/acelerador}
 for f in ${P}_lut.hex ${P}_x.hex ${P}_a1.hex ${P}_a2.hex ${P}_z1.hex ${P}_W1_pre.hex ${P}_b1_pre.hex; do
   if [ ! -f "$f" ]; then
     echo "ERROR: falta $f en $(pwd). Genera los vectores primero, desde sim/:"

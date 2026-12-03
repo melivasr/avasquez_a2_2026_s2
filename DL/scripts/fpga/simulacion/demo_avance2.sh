@@ -6,7 +6,7 @@
 # los testbenches de cada modulo del
 # acelerador por separado y resume el resultado en una tabla.
 #
-# Uso:       desde scripts/: ./demo_avance2.sh
+# Uso:       desde scripts/fpga/simulacion/: ./demo_avance2.sh
 #
 # Cada modulo, AISLADO, coincide bit a bit con el
 # emulador en punto fijo para los vectores de los .hex.
@@ -16,7 +16,7 @@
 # Un PASS solo se acepta como valido si el log NO contiene errores
 # de lectura de archivos ($readmemh) ni la palabra FAIL/FALLO.
 # ============================================================
-cd "$(dirname "$0")/../sim" || { echo "No se encontro DL/sim"; exit 2; }
+cd "$(dirname "$0")/../../../sim" || { echo "No se encontro DL/sim"; exit 2; }
 
 RTL="${RTL:-../rtl/acelerador}"
 OUT="logs_demo"

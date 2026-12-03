@@ -8,8 +8,8 @@
 # rsh(v,s) = (v + 2^(s-1)) >> s  (desplazamiento aritmetico)
 #
 # Dos modos (desde sim/):
-#   python3 ../scripts/check_backward.py PREF          vectores del entrenamiento (--vectores=PREF)
-#   python3 ../scripts/check_backward.py PREF sint     vectores de --test-backward (PREF_c3_*, PREF_c2_*)
+#   python3 ../scripts/fpga/simulacion/check_backward.py PREF          vectores del entrenamiento (--vectores=PREF)
+#   python3 ../scripts/fpga/simulacion/check_backward.py PREF sint     vectores de --test-backward (PREF_c3_*, PREF_c2_*)
 # Sale con codigo != 0 si falta un archivo o hay algun error. Es un chequeo de los
 # VECTORES (emulador vs. esta segunda implementacion); NO es el RTL.
 import sys, os

@@ -6,8 +6,8 @@ from pathlib import Path
 
 from dlp_experimentos.mediciones import measure
 from dlp_experimentos.comun import BOARD, POINTS, RESTORE, RESULTS, SCALABILITY_EPOCHS, SIZES
-from dlp_experimentos.cpu import profile_cpu
-from dlp_experimentos.perfiles import import_counters, profile_gpu
+from dlp_experimentos.perfiles import import_counters
+from dlp_experimentos.ejecutar_perfil import profile
 from dlp_experimentos.reporte import report
 
 
@@ -37,6 +37,9 @@ def main():
     parser.add_argument("--perf-events", default="cycles,instructions,cache-references,cache-misses")
     parser.add_argument("--perf-fp64", action="store_true")
     parser.add_argument("--perf-imc", action="store_true")
+    parser.add_argument("--profile-bin", type=Path)
+    parser.add_argument("--vtune")
+    parser.add_argument("--profile-smoke", action="store_true")
     args = parser.parse_args()
     if args.warmup < 0:
         parser.error("El número de corridas de calentamiento no puede ser negativo")
@@ -59,19 +62,16 @@ def main():
                     fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
                 except BlockingIOError as error:
                     raise ValueError("Hay otra campaña de medición en curso") from error
-                with tempfile.TemporaryDirectory() as build_dir:
-                    if args.operation == "import-profile":
-                        if args.model == "fpga":
-                            parser.error("Importa contadores con sequential, simd o gpu")
-                        import_counters(args)
-                    elif args.operation == "profile":
-                        if args.model == "gpu":
-                            profile_gpu(args, Path(build_dir))
-                        elif args.model in ("sequential", "simd"):
-                            profile_cpu(args, Path(build_dir))
-                        else:
-                            parser.error("Usa profile con GPU, Sequential o SIMD")
-                    else:
+                if args.operation == "import-profile":
+                    if args.model == "fpga":
+                        parser.error("Importa contadores con sequential, simd o gpu")
+                    import_counters(args)
+                elif args.operation == "profile":
+                    if args.model == "fpga":
+                        parser.error("Usa profile con GPU, Sequential o SIMD")
+                    profile(args)
+                else:
+                    with tempfile.TemporaryDirectory() as build_dir:
                         measure(args, Path(build_dir))
     except (ValueError, OSError, IndexError) as error:
         parser.exit(1, f"ERROR: {error}\n")

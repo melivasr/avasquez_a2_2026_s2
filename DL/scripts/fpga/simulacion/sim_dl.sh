@@ -4,9 +4,9 @@
 #
 # 1) Genera los vectores (desde sim/), con el MISMO N y EPOCAS que se usaran aqui:
 #      ../src/emulador fixed EPOCAS --n=N --pesos=../src/pesos_iniciales.bin --redondeo=estocastico --vectores=PREF
-# 2) Simula:   sh ../scripts/sim_dl.sh PREF N EPOCAS [L1 L2 ...]      (sin L's: 32)
-#    p. ej.:   sh ../scripts/sim_dl.sh e6 100 2 32        (entrenamiento completo, lento)
-#              sh ../scripts/sim_dl.sh m5 5 2 7 32 64     (rapido)
+# 2) Simula:   sh ../scripts/fpga/simulacion/sim_dl.sh PREF N EPOCAS [L1 L2 ...]      (sin L's: 32)
+#    p. ej.:   sh ../scripts/fpga/simulacion/sim_dl.sh e6 100 2 32        (entrenamiento completo, lento)
+#              sh ../scripts/fpga/simulacion/sim_dl.sh m5 5 2 7 32 64     (rapido)
 # El redondeo se lee de PREF_modo.txt. Para cada L compara: (nivel 1) a1,a2,a3,dz3,dz2,dz1 y W,b,LFSR de
 # la imagen 0 bit a bit; (nivel 2) e^2 y aciertos por epoca y el HASH de enteros final.
 # Es SIMULACION (Icarus), no hardware: los ciclos que imprime no son tiempo real.
@@ -18,7 +18,7 @@ N=${2:?Falta N (imagenes por epoca, el --n= del emulador)}
 E=${3:?Falta EPOCAS (las del emulador)}
 shift 3
 LS=${*:-"32"}
-RTL=${RTL:-$(dirname "$0")/../rtl/acelerador}
+RTL=${RTL:-$(dirname "$0")/../../../rtl/acelerador}
 
 for f in modo.txt lut.hex img.hex lbl.hex epocas.hex hash.hex W1_pre.hex W2_pre.hex W3_pre.hex \
          b1_pre.hex b2_pre.hex b3_pre.hex lf1_pre.hex lf2_pre.hex lf3_pre.hex \

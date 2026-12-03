@@ -1,6 +1,6 @@
 import subprocess, shutil, os, sys, time
 # Pruebas de mutacion del RTL de MATVEC_T+DERIV. Uso (desde sim/, con sb_c0..3_s1 generados por
-# gen_vectores_backward.sh):  python3 ../scripts/mut_backward.py [R1 R2 ...]   (sin args: todos)
+# gen_vectores_backward.sh):  python3 ../scripts/fpga/simulacion/mut_backward.py [R1 R2 ...]   (sin args: todos)
 # Cada mutante introduce UN error en una copia del RTL y corre sim_backward.sh; "SOBREVIVE" = ningun caso lo detecta.
 # R14 es un mutante EQUIVALENTE (segundo saturador, logica muerta): debe sobrevivir.
 BASE=os.path.abspath("..")   # se ejecuta desde sim/
@@ -34,6 +34,6 @@ for nombre,(f,a,b) in MUT.items():
     s=open(f"{d}/{f}").read(); assert s.count(a)==1,(nombre,a); open(f"{d}/{f}","w").write(s.replace(a,b))
     det=[]; t0=time.time()
     for caso in range(4):
-        r=subprocess.run(f"cd {BASE}/sim && RTL={d} sh ../scripts/sim_backward.sh sb_c{caso}_s1 {LS}",shell=True,capture_output=True,text=True)
+        r=subprocess.run(f"cd {BASE}/sim && RTL={d} sh ../scripts/fpga/simulacion/sim_backward.sh sb_c{caso}_s1 {LS}",shell=True,capture_output=True,text=True)
         if r.returncode!=0: det.append(caso)
     print(f"{nombre:46s} -> {'detectado por casos '+str(det) if det else 'SOBREVIVE'}   ({time.time()-t0:.0f}s)",flush=True)

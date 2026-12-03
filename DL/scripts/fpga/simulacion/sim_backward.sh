@@ -3,9 +3,9 @@
 # sim_backward.sh - regresion de motor_matvec_t (MATVEC_T + DERIV) contra el emulador
 #
 # Uso (desde sim/, donde estan los .hex):
-#   sh ../scripts/sim_backward.sh PREFIJO [L1 L2 ...]
-#   p. ej.:  sh ../scripts/sim_backward.sh vb 1 7 10 32 64
-#            sh ../scripts/sim_backward.sh sb_c1_s1
+#   sh ../scripts/fpga/simulacion/sim_backward.sh PREFIJO [L1 L2 ...]
+#   p. ej.:  sh ../scripts/fpga/simulacion/sim_backward.sh vb 1 7 10 32 64
+#            sh ../scripts/fpga/simulacion/sim_backward.sh sb_c1_s1
 #
 # PREFIJO puede ser:
 #   - vectores del ENTRENAMIENTO:  ../src/emulador fixed 1 --n=1 --pesos=pesos_b.bin --vectores=PREFIJO
@@ -20,7 +20,7 @@ set -e
 P=${1:?Falta el prefijo de los vectores (el de --vectores=)}
 shift
 LS=${*:-"1 7 10 16 32 48 64 128"}
-RTL=${RTL:-$(dirname "$0")/../rtl/acelerador}
+RTL=${RTL:-$(dirname "$0")/../../../rtl/acelerador}
 
 if [ -f "${P}_c3_W.hex" ]; then
   MODO=sintetico

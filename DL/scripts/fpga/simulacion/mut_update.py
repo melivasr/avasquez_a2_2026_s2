@@ -1,6 +1,6 @@
 # mut_update.py - pruebas de mutacion del RTL de UPDATE.
 # Uso (desde sim/, con los vectores su_<modo>_c<caso>_s1 de gen_vectores_update.sh):
-#   python3 ../scripts/mut_update.py [U1 U2 ...]        (sin argumentos: todos)
+#   python3 ../scripts/fpga/simulacion/mut_update.py [U1 U2 ...]        (sin argumentos: todos)
 # Cada mutante introduce UN error en una copia del RTL y corre sim_update.sh sobre
 # 12 juegos (3 redondeos x 4 casos, semilla 1) con L = 7 y 32. Se imprime en cuales se detecta,
 # con la clave  c=cercano e=estocastico p=piso  seguida del caso (p. ej. e1 = estocastico, caso 1).
@@ -54,7 +54,7 @@ for nombre, (f, a, b) in MUT.items():
     open(f"{d}/{f}", "w").write(s.replace(a, b))
     det = []; t0 = time.time()
     for m, c in JUEGOS:
-        r = subprocess.run(f"RTL={d} sh ../scripts/sim_update.sh su_{m}_c{c}_s1 {LS}", shell=True, capture_output=True, text=True)
+        r = subprocess.run(f"RTL={d} sh ../scripts/fpga/simulacion/sim_update.sh su_{m}_c{c}_s1 {LS}", shell=True, capture_output=True, text=True)
         if r.returncode != 0: det.append(f"{m[0]}{c}")
     print(f"{nombre:48s} -> {'detectado en '+str(len(det))+'/12: '+' '.join(det) if det else 'SOBREVIVE'}  ({time.time()-t0:.0f}s)", flush=True)
 shutil.rmtree(f"{BASE}/sim/mut_upd_tmp", ignore_errors=True)

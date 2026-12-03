@@ -9,8 +9,8 @@
 # Compara W, b y estado del LFSR finales con los vectores del emulador.
 #
 # Uso (desde sim/):
-#   python3 ../scripts/check_update.py PREF         vectores del ENTRENAMIENTO (1 imagen; PREF_modo.txt)
-#   python3 ../scripts/check_update.py PREF sint    vectores de --test-update (PREF_u3_*, PREF_u2_*; T imagenes)
+#   python3 ../scripts/fpga/simulacion/check_update.py PREF         vectores del ENTRENAMIENTO (1 imagen; PREF_modo.txt)
+#   python3 ../scripts/fpga/simulacion/check_update.py PREF sint    vectores de --test-update (PREF_u3_*, PREF_u2_*; T imagenes)
 # Sale con codigo != 0 si falta un archivo o hay algun error. Chequea los VECTORES; no es el RTL.
 import sys, os
 if len(sys.argv) not in (2, 3) or (len(sys.argv) == 3 and sys.argv[2] != "sint"):

@@ -3,9 +3,9 @@
 # sim_update.sh - regresion de motor_update (UPDATE) contra el emulador
 #
 # Uso (desde sim/, donde estan los .hex):
-#   sh ../scripts/sim_update.sh PREFIJO [L1 L2 ...]
-#   p. ej.:  sh ../scripts/sim_update.sh ur_estocastico 1 7 32
-#            sh ../scripts/sim_update.sh su_estocastico_c1_s1
+#   sh ../scripts/fpga/simulacion/sim_update.sh PREFIJO [L1 L2 ...]
+#   p. ej.:  sh ../scripts/fpga/simulacion/sim_update.sh ur_estocastico 1 7 32
+#            sh ../scripts/fpga/simulacion/sim_update.sh su_estocastico_c1_s1
 #
 # PREFIJO puede ser:
 #   - vectores del ENTRENAMIENTO (1 imagen, las 3 capas):
@@ -21,7 +21,7 @@ set -e
 P=${1:?Falta el prefijo de los vectores (el de --vectores=)}
 shift
 LS=${*:-"1 7 10 16 32 48 64 128"}
-RTL=${RTL:-$(dirname "$0")/../rtl/acelerador}
+RTL=${RTL:-$(dirname "$0")/../../../rtl/acelerador}
 
 [ -f "${P}_modo.txt" ] || { echo "ERROR: falta ${P}_modo.txt en $(pwd). Regenera los vectores con el emulador v5 (--vectores=${P})."; exit 1; }
 set -- $(cat ${P}_modo.txt)

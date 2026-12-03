@@ -7,7 +7,7 @@ def leer(f):
     return open(f).read()
 
 ft = "rtl/acelerador/tb_dl_bus.sv"; t = leer(ft)
-fs = "scripts/sim_dl_bus.sh"; s = leer(fs)
+fs = "scripts/fpga/simulacion/sim_dl_bus.sh"; s = leer(fs)
 if "USE_ROM" in t or "USE_ROM" in s: sys.exit("ya editado")
 
 pat = r'(parameter\s+LUTF\s*=\s*"[^"]*";)'

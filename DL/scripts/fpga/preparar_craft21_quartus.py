@@ -34,7 +34,7 @@ def pack_data_words(byte_image, word_image, capacity):
             output.write(f"{word:08x}\n")
 
 
-BOARD = Path(__file__).resolve().parents[1] / "rtl/board"
+BOARD = Path(__file__).resolve().parents[2] / "rtl/board"
 REVISION = "de1_soc_craft21"
 DATA_RAM_WORDS = 512  # RAM_ADDR_WIDTH=11 en el top de placa.
 OUTPUT = BOARD / "output_files"
@@ -83,7 +83,7 @@ def inputs():
                              QSF.read_text(), flags=re.M)
     if not assignments:
         raise ValueError(f"No hay fuentes SystemVerilog en {QSF}")
-    script_dir = "../../scripts"
+    script_dir = "../../scripts/fpga"
     return sorted(set(assignments + resource_files() + [
         f"{REVISION}.qpf", f"{REVISION}.qsf", f"{REVISION}.sdc",
         "preparar_quartus.tcl", "registrar_quartus.tcl",

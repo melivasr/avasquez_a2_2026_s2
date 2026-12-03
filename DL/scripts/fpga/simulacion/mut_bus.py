@@ -1,7 +1,7 @@
 # mut_bus.py - pruebas de mutacion del periferico de bus (dl_avalon.sv) y de la ruta de lectura del host
 # (mux de direccion y seleccion de dato en motor_dl.sv).
 # Uso (desde sim/, con los vectores m2 = ../src/emulador fixed 1 --n=2 ... --vectores=m2):
-#   python3 ../scripts/mut_bus.py [B1 B2 ... H1 ...]       (sin argumentos: todos)    env LS="32"
+#   python3 ../scripts/fpga/simulacion/mut_bus.py [B1 B2 ... H1 ...]       (sin argumentos: todos)    env LS="32"
 # Un error de COMPILACION no cuenta como deteccion. "SOBREVIVE" = ninguna configuracion lo detecta.
 import subprocess, shutil, os, sys, time, signal
 BASE = os.path.abspath("..")
@@ -46,7 +46,7 @@ for nombre, (f, a, b) in MUT.items():
     t0 = time.time()
     # limite de tiempo por mutante (env TO, def. 240 s): un mutante que deja al motor sin terminar es
     # DETECTADO por timeout, pero no debe bloquear toda la corrida
-    p = subprocess.Popen(f"RTL={d} sh ../scripts/sim_dl_bus.sh m2 2 1 {LS}", shell=True, stdout=subprocess.PIPE,
+    p = subprocess.Popen(f"RTL={d} sh ../scripts/fpga/simulacion/sim_dl_bus.sh m2 2 1 {LS}", shell=True, stdout=subprocess.PIPE,
                          stderr=subprocess.STDOUT, text=True, start_new_session=True)
     try:
         txt, _ = p.communicate(timeout=int(os.environ.get("TO", "240"))); rc = p.returncode; tout = False

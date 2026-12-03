@@ -177,7 +177,7 @@ def dynamic_program(*, setmode=SETMODE, loadx_limit=1024):
 
 
 def prepare_questa(output, reference, images):
-    rtl = Path(__file__).resolve().parents[1] / "rtl"
+    rtl = Path(__file__).resolve().parents[2] / "rtl"
     prefix = reference.name
     if not prefix.isascii() or not prefix.replace("_", "").isalnum():
         raise ValueError(f"Prefijo inválido para Questa: {prefix}")
