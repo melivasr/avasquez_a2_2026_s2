@@ -1,6 +1,13 @@
+// Operaciones SIMD sobre columnas contiguas de pesos FP64.
+// _mm256_loadu_pd carga cuatro double consecutivos sin exigir alineación.
+// _mm256_set1_pd replica un escalar en los cuatro carriles.
+// _mm256_mul_pd multiplica, _mm256_add_pd suma y _mm256_sub_pd resta.
+// _mm256_storeu_pd guarda los cuatro resultados consecutivos en memoria.
+
 #include <immintrin.h>
 #include "kernels_avx2.h"
 
+// Multiplica cuatro pesos de una columna por la misma entrada e inicializa z.
 // Equivale a "z = 0; z += w * s" salvo por el signo de cero
 // (0 + (-0) = +0), y asi coincide exactamente con el primer termino de
 // la suma de Eigen en el secuencial.
@@ -19,6 +26,7 @@ void columna_por_escalar(const double* w, double s, double* z, size_t n) {
     }
 }
 
+// Suma al acumulador z las contribuciones de otra entrada s.
 void acumular_columna(const double* w, double s, double* z, size_t n) {
     const __m256d vs = _mm256_set1_pd(s);
     const size_t limite = n - (n % 4);
@@ -35,6 +43,7 @@ void acumular_columna(const double* w, double s, double* z, size_t n) {
     }
 }
 
+// Actualiza cuatro pesos por bloque usando el delta, la activación y la tasa.
 void actualizar_columna(double* w, const double* dz, double s,
                         double lr, size_t n) {
     const __m256d vs = _mm256_set1_pd(s);
@@ -53,6 +62,7 @@ void actualizar_columna(double* w, const double* dz, double s,
     }
 }
 
+// Multiplica los elementos por bloques y reduce las sumas a un resultado escalar.
 // Orden de suma de W.col(j).dot(dZ) 
 // Un registro AVX2 de 4 carriles es exactamente [acc0 | acc1]. Despues
 // Eigen suma acc0 + acc1, agrega un ultimo paquete de 2 si sobra y hace

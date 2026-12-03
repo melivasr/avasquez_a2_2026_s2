@@ -1,4 +1,4 @@
-//Implementacion de forward_capa y backprop_capa
+// Usa los kernels vectoriales para el forward y la retropropagación de cada capa.
 #include <cmath>
 #include <cstddef>
 #include "capas.h"
@@ -7,10 +7,12 @@
 using Eigen::MatrixXd;
 using Eigen::VectorXd;
 
+// Aplica la activación sigmoide de forma escalar.
 double sigmoid(double z) {
     return 1.0 / (1.0 + std::exp(-z));
 }
 
+// Calcula la salida de la capa a partir de sus entradas, pesos y sesgos.
 void forward_capa(const MatrixXd& W, const double* x, 
     const VectorXd& b, VectorXd& a, double* z) {
     const size_t filas = static_cast<size_t>(W.rows());
@@ -28,6 +30,8 @@ void forward_capa(const MatrixXd& W, const double* x,
     }
 }
 
+// Propaga el error a la capa anterior antes de actualizar los pesos.
+// También ajusta los sesgos de la capa anterior.
 void backprop_capa(MatrixXd& W, const VectorXd& dZ, const VectorXd& a, 
     VectorXd& dZ_ant, VectorXd& b_ant, double lr) {
     const size_t filas = static_cast<size_t>(W.rows());

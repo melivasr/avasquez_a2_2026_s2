@@ -5,9 +5,8 @@
 using Eigen::MatrixXd;
 using Eigen::VectorXd;
 
-// Crea la red 784-128-64-10. Hay 3 matrices de pesos, una por cada
-// conexion entre capas: W1 (784 pixeles -> 128), W2 (128 -> 64) y
-// W3 (64 -> 10, una salida por digito). 
+// Construye la red 784–128–64–10 e inicializa las matrices de pesos
+// y los vectores de sesgos de cada capa.
 Red crear_red() {
     Red red;
     red.W1 = MatrixXd::Random(128, 784) * 0.1;
@@ -19,17 +18,16 @@ Red crear_red() {
     return red;
 }
 
-// Entrena con SGD (descenso de gradiente estocastico)
-// los pesos se ajustan despues de cada imagen
-// Por imagen: forward, salida, backprop W3/W2 y actualizacion de W1.
-
+// Entrena la red con el dataset, las épocas y las opciones indicadas.
+// Por imagen calcula las salidas, el error y el acierto, y actualiza los
+// parámetros mediante retropropagación. En evaluación solo calcula métricas.
 void entrenar(Red& red, const std::vector<Sample>& muestras, int epochs,
     double learning_rate, int conteo_clases[10], std::vector<MedicionEpoca>& historial,
     std::chrono::steady_clock::time_point inicio, bool evaluar) {
 
     const int num_muestras = static_cast<int>(muestras.size());
 
-    // Estado intermedio una sola vez, fuera del ciclo.
+    // Reutiliza la memoria de las activaciones, los deltas y el acumulador.
     VectorXd a1 = VectorXd::Zero(128);
     VectorXd a2 = VectorXd::Zero(64);
     VectorXd a3 = VectorXd::Zero(10);

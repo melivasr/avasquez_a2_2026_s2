@@ -12,7 +12,7 @@
 
 using std::cout;
 
-// Lee los double en orden W1, b1, W2, b2, W3, b3, por columnas de Eigen.
+// Carga los pesos y sesgos FP64 en el orden W1, b1, W2, b2, W3, b3.
 static void cargar_pesos(Red& red, const char* ruta) {
     std::ifstream archivo(ruta, std::ios::binary);
     if (!archivo) throw std::runtime_error(std::string("No se pudo abrir ") + ruta);
@@ -32,7 +32,7 @@ static void cargar_pesos(Red& red, const char* ruta) {
     }
 }
 
-// Configura, carga MNIST, mide entrenar() e imprime checksum y tiempo.
+// Prepara MNIST y la red, ejecuta el entrenamiento y presenta los resultados.
 int run(int argc, char** argv) {
     dl::initialize();
 
@@ -66,7 +66,7 @@ int run(int argc, char** argv) {
         muestras.push_back(load_sample(image_file, label_file, i));
     }
 
-    // Entrenamiento y medición de tiempo
+    // Inicia el cronómetro con los datos y la red ya preparados.
 
     std::vector<MedicionEpoca> historial;
     historial.reserve(epochs);
@@ -118,6 +118,7 @@ int run(int argc, char** argv) {
     return 0;
 }
 
+// Llama a run y muestra cualquier error de ejecución en la terminal.
 int main(int argc, char** argv) {
     try { return run(argc, argv); }
     catch (const std::exception& error) {
