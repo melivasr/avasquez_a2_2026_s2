@@ -1,0 +1,11 @@
+# started on Wed Dec  2 17:12:15 2026
+
+32247872571;;cpu_core/cycles/;7653674587;100.00;4.213;GHz
+138214215953;;cpu_core/instructions/;7653674587;100.00;4.29;insn per cycle
+34087627;;cpu_core/cache-references/;7653674587;100.00;4.454;M/sec
+8668801;;cpu_core/cache-misses/;7653674587;100.00;25.43;of all cache refs
+1968266856;;cpu_core/fp_arith_ops_retired.scalar_double/;7653674587;100.00;257.166;M/sec
+96300000;;cpu_core/fp_arith_ops_retired.128b_packed_double/;7653674587;100.00;12.582;M/sec
+42130500000;;cpu_core/fp_arith_ops_retired.256b_packed_double/;7653674587;100.00;5.505;G/sec
+7658877309;;duration_time;1;100.00;1.001;G/sec
+7653674587;;task-clock;7653674587;100.00;1.000;CPUs utilized

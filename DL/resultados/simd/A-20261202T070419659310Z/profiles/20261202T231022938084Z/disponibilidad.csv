@@ -1,0 +1,5 @@
+metrica,estado,motivo
+frecuencia_cpu_efectiva_GHz,captura incompleta,ciclos / task-clock; ventanas de proceso
+latencia_uso_PEBS,reutilizada,/home/melissa/Documents/ArquiII/avasquez_a2_2026_s2/DL/resultados-generados/validacion-rubrica-sGwX254j/latencia
+cache_por_nivel,no medido,eventos genéricos de caché en la campaña
+utilizacion_temporal_unidades,no medido,"FP64 empaquetado caracteriza operaciones, no ciclos de actividad"

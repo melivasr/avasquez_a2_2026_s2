@@ -1,0 +1,46 @@
+make[1]: Entering directory '/home/melissa/Documents/ArquiII/avasquez_a2_2026_s2/DL/rtl'
+quartus_stp -t "/home/melissa/Documents/ArquiII/avasquez_a2_2026_s2/DL/rtl/Jtag/leer_resultados_jtag.tcl" --instancia 0 --timeout-ms 900000 \
+	--csv "/tmp/tmpfp03dnqo/fpga.csv" --checksum 0 \
+	  \
+	 --automated 1 --jtag-mode bloque
+Info: *******************************************************************
+Info: Running Quartus Prime Signal Tap
+    Info: Version 22.1std.0 Build 915 10/25/2022 SC Lite Edition
+    Info: Copyright (C) 2022  Intel Corporation. All rights reserved.
+    Info: Your use of Intel Corporation's design tools, logic functions 
+    Info: and other software and tools, and any partner logic 
+    Info: functions, and any output files from any of the foregoing 
+    Info: (including device programming or simulation files), and any 
+    Info: associated documentation or information are expressly subject 
+    Info: to the terms and conditions of the Intel Program License 
+    Info: Subscription Agreement, the Intel Quartus Prime License Agreement,
+    Info: the Intel FPGA IP License Agreement, or other applicable license
+    Info: agreement, including, without limitation, that your use is for
+    Info: the sole purpose of programming logic devices manufactured by
+    Info: Intel and sold by Intel or its authorized distributors.  Please
+    Info: refer to the applicable agreement for further details, at
+    Info: https://fpgasoftware.intel.com/eula.
+    Info: Processing started: Wed Dec  2 18:59:41 2026
+Info: Command: quartus_stp -t /home/melissa/Documents/ArquiII/avasquez_a2_2026_s2/DL/rtl/Jtag/leer_resultados_jtag.tcl --instancia 0 --timeout-ms 900000 --csv /tmp/tmpfp03dnqo/fpga.csv --checksum 0 --automated 1 --jtag-mode bloque
+Info: Quartus(args): --instancia 0 --timeout-ms 900000 --csv /tmp/tmpfp03dnqo/fpga.csv --checksum 0 --automated 1 --jtag-mode bloque
+Cable: DE-SoC [3-4] | FPGA: @2: 5CSE(BA5|MA5)/5CSTFD5D5/.. (0x02D120DD) | instancia virtual: 0
+Historial JTAG: 200 bytes, 0.016965 s
+Configuración ejecutada: 5 época(s), 1000 imagen(es) por época
+Época 1 | e²=4088491084489 | aciertos=90 | ciclos=9300073 | 0.930007 s | MSE=0.0951926 | accuracy=9.00% | utilización=97.84%
+Época 2 | e²=3869785260713 | aciertos=103 | ciclos=9300051 | 0.930005 s | MSE=0.0901005 | accuracy=10.30% | utilización=97.84%
+Época 3 | e²=3868271989477 | aciertos=105 | ciclos=9300051 | 0.930005 s | MSE=0.0900652 | accuracy=10.50% | utilización=97.84%
+Época 4 | e²=3866723054731 | aciertos=109 | ciclos=9300051 | 0.930005 s | MSE=0.0900292 | accuracy=10.90% | utilización=97.84%
+Época 5 | e²=3865070358359 | aciertos=112 | ciclos=9300051 | 0.930005 s | MSE=0.0899907 | accuracy=11.20% | utilización=97.84%
+Estado: TERMINADO
+e²: 3865070358359
+Aciertos: 112
+Ciclos de Craft21: 46500371
+Tiempo del núcleo a 10 MHz: 4650.03710 ms
+Espera y recuperación en el host: 4.297 s
+Info (23030): Evaluation of Tcl script /home/melissa/Documents/ArquiII/avasquez_a2_2026_s2/DL/rtl/Jtag/leer_resultados_jtag.tcl was successful
+Info: Quartus Prime Signal Tap was successful. 0 errors, 0 warnings
+    Info: Peak virtual memory: 474 megabytes
+    Info: Processing ended: Wed Dec  2 18:59:46 2026
+    Info: Elapsed time: 00:00:05
+    Info: Total CPU time (on all processors): 00:00:00
+make[1]: Leaving directory '/home/melissa/Documents/ArquiII/avasquez_a2_2026_s2/DL/rtl'

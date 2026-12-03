@@ -356,8 +356,15 @@
     const row=campaign?.contadores?.[0];
     if (row) section.append(el("p","method",`Los contadores provienen de ${row.fuente}. La captura corresponde a ${row.alcance_memoria}, con operaciones en ${row.precision}.`));
   }
-  const profileSignature = row => row?.alcance && row?.pmu && row.cpu !== "" && row.cpu != null
-    ? JSON.stringify([row.alcance,row.pmu,String(row.cpu)]) : null;
+  function profileSignature(row) {
+    if (row?.cpu == null || row.cpu === "") return null;
+    // Los perfiles principales de CPU registran duración de perf y usan cpu_core.
+    const processProfile = row.alcance_temporal === "proceso completo (ventana perf IMC)" &&
+      numeric(row.duracion_perf_ns) > 0;
+    const scope = row.alcance || (processProfile ? "proceso" : null);
+    const pmu = row.pmu || (processProfile ? "cpu_core" : null);
+    return scope && pmu ? JSON.stringify([scope, pmu, String(row.cpu)]) : null;
+  }
   const compatibleCpu = (a,b) => profileSignature(a) && profileSignature(a)===profileSignature(b);
   const indicator = (v,unit) => v==null ? "—" : `${fmt(v)} ${unit}`;
   const sizeProfile = (model,key) => scalingRows(model).map(row=>({
