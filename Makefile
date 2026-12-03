@@ -5,6 +5,9 @@ CHECKPOINTS ?= 1,5,10,15,20,25,30
 TIMEOUT_MS ?= 900000
 WARMUP ?= $(or $(GPU_WARMUP),1)
 EXPERIMENT := python3 DL/scripts/experimentos.py
+ifeq ($(GPU_P),128)
+GPU_P_BASIS ?= 128 work-items del grupo OpenCL
+endif
 GPU_EFFICIENCY = $(if $(GPU_P),--gpu-p $(GPU_P)) $(if $(GPU_P_BASIS),--gpu-p-basis "$(GPU_P_BASIS)")
 benchmark-gpu scalability-gpu: MODEL_OPTIONS = $(GPU_EFFICIENCY)
 OPTIONS = --images $(IMAGES) --epochs $(EPOCHS) --checkpoints $(CHECKPOINTS) \
@@ -12,6 +15,36 @@ OPTIONS = --images $(IMAGES) --epochs $(EPOCHS) --checkpoints $(CHECKPOINTS) \
 
 .PHONY: benchmark-sequential benchmark-simd benchmark-fpga benchmark-gpu summarize-gpu scalability-sequential scalability-simd scalability-gpu scalability-fpga validate-fpga profile-sequential profile-simd profile-gpu validate-simd validate-gpu import-profile report
 .NOTPARALLEL:
+
+.PHONY: run-sequential run-simd run-gpu fpga-info fpga-load fpga-setup fpga-checksum
+run-sequential run-simd run-gpu fpga-load fpga-setup: IMAGES = 1000
+run-sequential run-simd run-gpu fpga-setup: EPOCHS = 2
+fpga-checksum: TIMEOUT_MS = 120000
+
+run-sequential:
+	$(MAKE) -C DL/src main
+	cd DL/src && DL_SEED=1 DL_SAMPLES=$(IMAGES) DL_NOSAVE=1 ./main $(EPOCHS)
+
+run-simd:
+	$(MAKE) -C DL/simd main_simd
+	cd DL/simd && DL_SEED=1 DL_SAMPLES=$(IMAGES) ./main_simd $(EPOCHS)
+
+run-gpu:
+	$(MAKE) -C DL/gpu mlp_gpu
+	cd DL/gpu && DL_SEED=1 DL_SAMPLES=$(IMAGES) ./mlp_gpu $(EPOCHS)
+
+fpga-info:
+	$(MAKE) -C DL/rtl fpga-info
+
+fpga-load:
+	$(MAKE) -C DL/rtl fpga-load-dataset DATASET_COUNT=$(IMAGES)
+
+fpga-setup:
+	$(MAKE) -C DL/rtl fpga-configure AUTO=0 IMAGES=$(IMAGES) EPOCHS=$(EPOCHS)
+
+fpga-checksum:
+	output_dir=$$(mktemp -d) && $(MAKE) -C DL/rtl fpga-results AUTO=0 \
+		TIMEOUT_MS=$(TIMEOUT_MS) PARAMS_BIN="$$output_dir/parametros-fpga.bin"
 
 benchmark-sequential benchmark-simd benchmark-fpga benchmark-gpu:
 	$(EXPERIMENT) measure --model $(@:benchmark-%=%) $(OPTIONS) $(MODEL_OPTIONS) --repetitions $(REPETITIONS)

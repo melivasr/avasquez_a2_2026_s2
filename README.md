@@ -36,36 +36,73 @@ un compilador C++17, Eigen y los archivos IDX en `DL/data/mnist/`. SIMD usa
 AVX2 y GPU requiere OpenCL con FP64. Para FPGA se necesita la DE1-SoC
 programada, Quartus Prime y una conexión Virtual JTAG.
 
+### Ejecución individual y checksum
+
+Ejecuta desde la raíz el comando de la versión que quieras probar.
+
+```bash
+make run-sequential
+make run-simd
+make run-gpu
+```
+
+Las tres versiones usan 1 000 imágenes por época y 2 épocas por defecto e
+imprimen `Checksum parametros:`. Puedes cambiar la carga con `IMAGES` y `EPOCHS`.
+
+**FPGA con arranque manual**
+
+Con la placa programada, baja SW1 y consulta el estado de SDRAM. Ejecuta la
+carga solo si faltan imágenes o el conjunto de datos no es válido.
+
+```bash
+make fpga-info
+make fpga-load IMAGES=1000
+```
+
+Si vas a repetir una corrida, sube y vuelve a bajar SW0 antes de configurar.
+Las precargas predeterminadas deben corresponder al `.sof` programado. Si usas
+otras, indica su prefijo con `RESTORE=/ruta/al/prefijo`.
+
+```bash
+make fpga-setup IMAGES=1000 EPOCHS=2
+```
+
+Sube SW1 para iniciar el entrenamiento. El siguiente comando espera hasta
+120 segundos, guarda los parámetros finales e imprime `Checksum FPGA:`.
+
+```bash
+make fpga-checksum
+```
+
+`fpga-load` carga 1 000 imágenes por defecto. `fpga-setup` configura 1 000
+imágenes por época y 2 épocas. Usa `IMAGES` en ambos si cambias la cantidad de
+imágenes y `EPOCHS` en `fpga-setup` si cambias el número de épocas.
+
 ### Benchmarks
 
 Las mediciones principales usan 10 000 imágenes por época, 30 épocas y 20 repeticiones por defecto. Producen tiempos, throughput, speedup respecto a Secuencial, eficiencia paralela y resultados de aprendizaje.
 
 ```bash
-make benchmark-sequential
-make benchmark-simd
-make benchmark-gpu GPU_P=128 GPU_P_BASIS="128 work-items del grupo OpenCL"
-make benchmark-fpga
+make benchmark-sequential IMAGES=10000 EPOCHS=30 REPETITIONS=20
+make benchmark-simd IMAGES=10000 EPOCHS=30 REPETITIONS=20
+make benchmark-gpu IMAGES=10000 EPOCHS=30 REPETITIONS=20 GPU_P=128
+make benchmark-fpga IMAGES=10000 EPOCHS=30 REPETITIONS=20
 ```
+
+`GPU_P=128` indica que la eficiencia paralela de GPU se calcula dividiendo el
+speedup entre los 128 work-items (unidades de trabajo lógicas) de un grupo
+OpenCL. El parámetro solo afecta el cálculo de la eficiencia.
 
 ### Escalabilidad
 
-Para medir cómo cambia el desempeño con el tamaño del dataset, usa los siguientes comandos. El barrido va de 100 a 60 000 imágenes por época y mantiene 5 épocas por tamaño. `IMAGES_LIST`, `EPOCHS` y `REPETITIONS` permiten seleccionar otra carga.
+El barrido usa 100, 500, 1 000, 2 500, 5 000, 10 000, 20 000, 30 000 y 60 000 imágenes por época. Los comandos ejecutan 20 repeticiones de 5 épocas por cada tamaño.
 
 ```bash
-make scalability-sequential
-make scalability-simd
-make scalability-gpu GPU_P=128 GPU_P_BASIS="128 work-items del grupo OpenCL"
-make scalability-fpga
+make scalability-sequential EPOCHS=5 REPETITIONS=20
+make scalability-simd EPOCHS=5 REPETITIONS=20
+make scalability-gpu EPOCHS=5 REPETITIONS=20 GPU_P=128
+make scalability-fpga EPOCHS=5 REPETITIONS=20
 ```
-
-En FPGA, consulta primero el estado de la placa. Si necesitas preparar SDRAM para el barrido completo, carga y verifica las 60 000 imágenes antes de medir.
-
-```bash
-make -C DL/rtl fpga-info
-make -C DL/rtl fpga-load-dataset DATASET_COUNT=60000
-make -C DL/rtl fpga-info
-```
-
 
 ## Resultados y documentación
 
