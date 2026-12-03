@@ -1,0 +1,62 @@
+{
+  "completa": true,
+  "campana": "A-20261202T062829860757Z",
+  "ejecutable": "/home/melissa/Documents/ArquiII/avasquez_a2_2026_s2/DL/resultados-generados/binarios-originales/sequential-b4c50e373d420e2be1f647d8f2e96f1c5d95b270a1fac9be56b545360c040bde",
+  "protocolo": "IMC-500-FP64",
+  "imagenes": 10000,
+  "epocas": 30,
+  "sequential_sha256": "b4c50e373d420e2be1f647d8f2e96f1c5d95b270a1fac9be56b545360c040bde",
+  "precarga_sha256": "f145327e10b5f439902063e6667a5416811fede765ca469c31ed792123275c0c",
+  "dataset": {
+    "train-images-idx3-ubyte": "ba891046e6505d7aadcbbe25680a0738ad16aec93bde7f9b65e87a2fc25776db",
+    "train-labels-idx1-ubyte": "65a50cbbf4e906d70832878ad85ccda5333a97f0f4c3dd2ef09a8a9eef7101c5"
+  },
+  "repeticiones": 20,
+  "cpu": 0,
+  "prueba_corta": false,
+  "perf": "perf version 6.17.13",
+  "argv": [
+    "DL/scripts/experimentos.py",
+    "profile",
+    "--model",
+    "sequential",
+    "--experiment",
+    "A",
+    "--images",
+    "10000",
+    "--epochs",
+    "30",
+    "--checkpoints",
+    "1,5,10,15,20,25,30",
+    "--timeout-ms",
+    "900000",
+    "--warmup",
+    "1",
+    "--images-list",
+    "100,500,1000,2500,5000,10000,20000,30000,60000",
+    "--repetitions",
+    "20",
+    "--cpu",
+    "0",
+    "--perf-events",
+    "cycles,instructions,cache-references,cache-misses"
+  ],
+  "kernel": "6.17.0-41-generic",
+  "imc_intervalo_ms": 500,
+  "calentamiento": [
+    1,
+    100,
+    2
+  ],
+  "referencia_techos": "cómputo: saturacion-cpu-verificada-WTnCQL4j/computo-cpu.csv, DRAM: validacion-techos-B1Kn3Gj2",
+  "gpu_configuracion": null,
+  "eventos_imc": [
+    "uncore_imc_free_running_0/data_read/",
+    "uncore_imc_free_running_0/data_write/",
+    "uncore_imc_free_running_1/data_read/",
+    "uncore_imc_free_running_1/data_write/"
+  ],
+  "reposo_variacion_relativa": 0.8009297238213544,
+  "reposo_variable": true,
+  "latencia_pebs": "/home/melissa/Documents/ArquiII/avasquez_a2_2026_s2/DL/resultados-generados/validacion-rubrica-sGwX254j/latencia"
+}

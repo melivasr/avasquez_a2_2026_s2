@@ -1,0 +1,8 @@
+<internal_error>
+	<executable>quartus</executable>
+	<sub_system>MEM</sub_system>
+	<error>*** Fatal Error: Out of memory in module quartus (1272 megabytes used)</error>
+	<date>Wed Dec  2 09:19:29 2026</date>
+	<version>Version 22.1std.0 Build 915 10/25/2022 SC Lite Edition</version>
+</internal_error>
+

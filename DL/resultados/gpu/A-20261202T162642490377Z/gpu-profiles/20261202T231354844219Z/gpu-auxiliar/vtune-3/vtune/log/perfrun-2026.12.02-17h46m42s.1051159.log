@@ -1,0 +1,118 @@
+0 [131337050834816] INFO perfrun.launcher <> - Launcher main begin
+1 [131337050834816] INFO perfrun.launcher <> - MessageCatalogInit finished
+1 [131337050834816] INFO perfrun.launcher <> - Launcher instance created
+1 [131337050834816] INFO perfrun.launcher <> - argc = 7; cmdline = /opt/intel/oneapi/vtune/2026.7/bin64/amplxe-runss --ui-output-format xml --ui-output-fd 5 --option-file /home/melissa/Documents/ArquiII/avasquez_a2_2026_s2/DL/resultados/gpu/A-20261202T162642490377Z/gpu-profiles/20261202T231354844219Z/gpu-auxiliar/vtune-3/vtune/config/runsa.options 
+41 [131337050834816] INFO perfrun.perfcollector <> - SEP tool path: /opt/intel/oneapi/vtune/2026.7/bin64/sep
+46 [131337050834816] INFO perfrun.launcher <> - create msngr2::ICliToolContext
+47 [131337050834816] INFO perfrun.launcher <> - create file finder object
+47 [131337050834816] INFO perfrun.launcher <> - create a result directory: pattern = /home/melissa/Documents/ArquiII/avasquez_a2_2026_s2/DL/resultados/gpu/A-20261202T162642490377Z/gpu-profiles/20261202T231354844219Z/gpu-auxiliar/vtune-3/vtune pid = 4294967295
+47 [131337050834816] INFO perfrun.sdk <> - checked that the directory /home/melissa/Documents/ArquiII/avasquez_a2_2026_s2/DL/resultados/gpu/A-20261202T162642490377Z/gpu-profiles/20261202T231354844219Z/gpu-auxiliar/vtune-3/vtune is a local directory
+47 [131337050834816] INFO perfrun.sdk <> - the directory /home/melissa/Documents/ArquiII/avasquez_a2_2026_s2/DL/resultados/gpu/A-20261202T162642490377Z/gpu-profiles/20261202T231354844219Z/gpu-auxiliar/vtune-3/vtune is a local directory with FS type ID 61267
+47 [131337050834816] INFO perfrun.launcher <> - create data directory = /home/melissa/Documents/ArquiII/avasquez_a2_2026_s2/DL/resultados/gpu/A-20261202T162642490377Z/gpu-profiles/20261202T231354844219Z/gpu-auxiliar/vtune-3/vtune/data.0
+47 [131337050834816] INFO perfrun.launcher <> - Creating the master collection flag
+48 [131337050834816] INFO perfrun.launcher <> - Done creating the master collection flag
+49 [131337008703168] INFO perfrun.launcher <> - plugin [remoteplug] was disabled because it doesn't support the given collection type.
+49 [131337008703168] INFO perfrun.sdk <> - Allocating TMU :/home/melissa/Documents/ArquiII/avasquez_a2_2026_s2/DL/resultados/gpu/A-20261202T162642490377Z/gpu-profiles/20261202T231354844219Z/gpu-auxiliar/vtune-3/vtune/data.0/systemcollector-1051159-meliubuntu.sc
+49 [131337008703168] INFO perfrun.system <> - Tpss based collection
+50 [131337008703168] INFO perfrun.launcher <> - plugin [ptracecollector] was disabled because it doesn't support the given collection type.
+60 [131337008703168] INFO perfrun.launcher <> - plugin [] was disabled because it doesn't support the given collection type.
+60 [131337008703168] INFO perfrun.launcher <> - plugin [] was disabled because it doesn't support the given collection type.
+60 [131337008703168] INFO perfrun.launcher <> - plugin [] was disabled because it doesn't support the given collection type.
+61 [131337008703168] INFO perfrun.mrte <> - system-wide mode is 0
+61 [131337008703168] INFO perfrun.mrte <> - Getting  mrte profiling environment ...
+67 [131337008703168] INFO perfrun.mrte <> - INTEL_MRTE_DATA_DIR=/home/melissa/Documents/ArquiII/avasquez_a2_2026_s2/DL/resultados/gpu/A-20261202T162642490377Z/gpu-profiles/20261202T231354844219Z/gpu-auxiliar/vtune-3/vtune/data.0
+67 [131337008703168] INFO perfrun.mrte <> - INTEL_MRTE_HOST_NAME=meliubuntu
+67 [131337008703168] INFO perfrun.mrte <> - JAVA_TOOL_OPTIONS=-agentlib:amplxe_samplingmrte_javaprof_1.0 -Dsun.boot.library.path=/opt/intel/oneapi/vtune/2026.7/lib64/runtime:/opt/intel/oneapi/vtune/2026.7/lib64/runtime
+67 [131337008703168] INFO perfrun.mrte <> - LD_LIBRARY_PATH=/opt/intel/oneapi/vtune/2026.7/lib64/runtime:/opt/intel/oneapi/vtune/2026.7/lib64/runtime:/home/melissa/Documents/ArquiII/avasquez_a2_2026_s2/DL/resultados-generados/vtune-libs
+67 [131337008703168] INFO perfrun.mrte <> - CORECLR_ENABLE_PROFILING=1
+67 [131337008703168] INFO perfrun.mrte <> - CORECLR_PROFILER={AA5E4821-E3B1-479c-B7FF-5AD047D22CED}
+67 [131337008703168] INFO perfrun.mrte <> - CORECLR_PROFILER_PATH=/opt/intel/oneapi/vtune/2026.7/lib64/libamplxe_samplingmrte_clrprof_1.0.so
+67 [131337008703168] INFO perfrun.mrte <> - INTEL_MRTE_PROFILER_MODE=mixed
+67 [131337008703168] INFO perfrun.mrte <> - Data directory: /home/melissa/Documents/ArquiII/avasquez_a2_2026_s2/DL/resultados/gpu/A-20261202T162642490377Z/gpu-profiles/20261202T231354844219Z/gpu-auxiliar/vtune-3/vtune/data.0
+67 [131337008703168] INFO perfrun.mrte <> - Mrte plugin is initialized
+67 [131337008703168] INFO perfrun.launcher <> - plugin [emon] was disabled because it doesn't support the given collection type.
+67 [131337008703168] INFO perfrun.launcher <> - plugin [cuscol] was disabled because it doesn't support the given collection type.
+67 [131337008703168] INFO perfrun.launcher <> - plugin [stdsrc] was disabled because it doesn't support the given collection type.
+67 [131337008703168] INFO perfrun.launcher <> - plugin [sep] was disabled because it doesn't support the given collection type.
+67 [131337008703168] INFO perfrun.launcher <> - plugin [vtsspp] was disabled because it doesn't support the given collection type.
+67 [131337008703168] INFO perfrun.launcher <> - plugin [perf] was disabled because it doesn't support the given collection type.
+67 [131337008703168] INFO perfrun.launcher <> - plugin [aoclprofile] was disabled because it doesn't support the given collection type.
+67 [131337008703168] INFO perfrun.tpss <> - initialize tpss controller
+67 [131337008703168] INFO perfrun.tpss <> - configure collection mode: value = default_probe:nostack
+67 [131337008703168] INFO perfrun.tpss <> - configure collection mode: value = opencl_ex:nostack|0:0:2.0
+67 [131337008703168] INFO perfrun.tpss <> - configure collection mode: value = opencl:nostack|0:0:2.0
+67 [131337008703168] INFO perfrun.tpss <> - configure collection mode: value = mediasdk:nostack|0:0:2.0
+67 [131337008703168] INFO perfrun.tpss <> - configure collection mode: value = level_zero:nostack|0:0:2.0
+67 [131337008703168] INFO perfrun.tpss <> - default obj-size-min=1024
+67 [131337008703168] INFO perfrun.tpss <> - default hash-table-size=0
+67 [131337008703168] INFO perfrun.launcher <> - plugin [] was disabled because it doesn't support the given collection type.
+67 [131337008703168] INFO perfrun.launcher <> - plugin [] was disabled because it doesn't support the given collection type.
+67 [131337008703168] INFO perfrun.launcher <> - plugin [parallelfs] was disabled because it doesn't support the given collection type.
+67 [131337008703168] INFO perfrun.launcher <> - plugin [power] was disabled because it doesn't support the given collection type.
+67 [131337008703168] INFO perfrun.launcher <> - plugin [] was disabled because it doesn't support the given collection type.
+67 [131337008703168] INFO perfrun.launcher <> - plugin [] was disabled because it doesn't support the given collection type.
+67 [131337008703168] INFO perfrun.launcher <> - plugin [] was disabled because it doesn't support the given collection type.
+67 [131337008703168] INFO perfrun.launcher <> - plugin [l0_metrics] was disabled because it doesn't support the given collection type.
+67 [131337008703168] INFO perfrun.launcher <> - plugin [stall_reasons] was disabled because it doesn't support the given collection type.
+67 [131337050834816] INFO perfrun.launcher <> - set environment variable: LD_LIBRARY_PATH = /opt/intel/oneapi/vtune/2026.7/lib64/runtime:/home/melissa/Documents/ArquiII/avasquez_a2_2026_s2/DL/resultados-generados/vtune-libs
+67 [131337050834816] INFO perfrun.launcher <> - set environment variable: INTEL_LIBITTNOTIFY64 = /opt/intel/oneapi/vtune/2026.7/lib64/runtime/libittnotify_collector.so
+67 [131337050834816] INFO perfrun.launcher <> - set environment variable: INTEL_ITTNOTIFY_GROUPS = 
+67 [131337050834816] INFO perfrun.launcher <> - set environment variable: INTEL_JIT_PROFILER64 = /opt/intel/oneapi/vtune/2026.7/lib64/runtime/libittnotify_collector.so
+67 [131337050834816] INFO perfrun.launcher <> - set environment variable: CCL_ITT_LEVEL = 1
+67 [131337050834816] INFO perfrun.launcher <> - set environment variable: ENABLE_JITPROFILING = 1
+67 [131337050834816] INFO perfrun.launcher <> - set environment variable: CL_CONFIG_USE_VTUNE = True
+67 [131337050834816] INFO perfrun.launcher <> - set environment variable: KMP_FORKJOIN_FRAMES = 0
+67 [131337050834816] INFO perfrun.launcher <> - set environment variable: KMP_FORKJOIN_FRAMES_MODE = 0
+67 [131337050834816] INFO perfrun.launcher <> - set environment variable: INTEL_MRTE_DATA_DIR = /home/melissa/Documents/ArquiII/avasquez_a2_2026_s2/DL/resultados/gpu/A-20261202T162642490377Z/gpu-profiles/20261202T231354844219Z/gpu-auxiliar/vtune-3/vtune/data.0
+67 [131337050834816] INFO perfrun.launcher <> - set environment variable: INTEL_MRTE_HOST_NAME = meliubuntu
+67 [131337050834816] INFO perfrun.launcher <> - set environment variable: JAVA_TOOL_OPTIONS = -agentlib:amplxe_samplingmrte_javaprof_1.0 -Dsun.boot.library.path=/opt/intel/oneapi/vtune/2026.7/lib64/runtime:/opt/intel/oneapi/vtune/2026.7/lib64/runtime
+67 [131337050834816] INFO perfrun.launcher <> - set environment variable: LD_LIBRARY_PATH = /opt/intel/oneapi/vtune/2026.7/lib64/runtime:/opt/intel/oneapi/vtune/2026.7/lib64/runtime:/home/melissa/Documents/ArquiII/avasquez_a2_2026_s2/DL/resultados-generados/vtune-libs
+67 [131337050834816] INFO perfrun.launcher <> - set environment variable: CORECLR_ENABLE_PROFILING = 1
+67 [131337050834816] INFO perfrun.launcher <> - set environment variable: CORECLR_PROFILER = {AA5E4821-E3B1-479c-B7FF-5AD047D22CED}
+67 [131337050834816] INFO perfrun.launcher <> - set environment variable: CORECLR_PROFILER_PATH = /opt/intel/oneapi/vtune/2026.7/lib64/libamplxe_samplingmrte_clrprof_1.0.so
+67 [131337050834816] INFO perfrun.launcher <> - set environment variable: INTEL_MRTE_PROFILER_MODE = mixed
+67 [131337050834816] INFO perfrun.launcher <> - set environment variable: NEOReadDebugKeys = 1
+67 [131337050834816] INFO perfrun.launcher <> - set environment variable: NEOReadDebugKeys = 1
+67 [131337050834816] INFO perfrun.launcher <> - RpcServer: run RPC server to handle requests
+68 [131337050834816] INFO perfrun.launcher <> - Launcher: command line to start before modification = /home/melissa/Documents/ArquiII/avasquez_a2_2026_s2/DL/resultados-generados/binarios-originales/gpu-1fdeebffb7e932cf3b807a18866b73cfa4db1c7efa368c42499fbae237de7e13 3
+68 [131337050834816] INFO perfrun.launcher <> - Launcher: command line to start after modification = /opt/intel/oneapi/vtune/2026.7/lib64/pinruntime/pin -pin_ld_path_64 /opt/intel/oneapi/vtune/2026.7/lib64/pinruntime/libpincrt.so -pind_path_64 /opt/intel/oneapi/vtune/2026.7/lib64/pinruntime/pind -pinbin_path_64 /opt/intel/oneapi/vtune/2026.7/bin64/pinbin -pin_lib_64 /opt/intel/oneapi/vtune/2026.7/lib64/pinruntime -error_file /home/melissa/Documents/ArquiII/avasquez_a2_2026_s2/DL/resultados/gpu/A-20261202T162642490377Z/gpu-profiles/20261202T231354844219Z/gpu-auxiliar/vtune-3/vtune/data.0/pinerr.tpsslog -xyzzy -async-safe-malloc -probe -follow_execv -t /opt/intel/oneapi/vtune/2026.7/lib64/libtpsstool.so -server_name tpss_ipc.1051159 -prd_dir /opt/intel/oneapi/vtune/2026.7 -- /home/melissa/Documents/ArquiII/avasquez_a2_2026_s2/DL/resultados-generados/binarios-originales/gpu-1fdeebffb7e932cf3b807a18866b73cfa4db1c7efa368c42499fbae237de7e13 3
+68 [131337050834816] INFO perfrun.launcher <> - ProcessCreator object was created
+68 [131337050834816] INFO perfrun.launcher <> - Launcher: the process was started in suspend mode
+72 [131337008703168] WARN perfrun.system <> - Could not do anything with /sys/kernel/debug/kvm: boost::filesystem::status: Permission denied [system:13]: "/sys/kernel/debug/kvm", at file: vcs/perfrun1/plugins/system/src/trace_writer.cpp:792
+72 [131337008703168] WARN perfrun.system <> - Folder "/var/run/libvirt/qemu/"doesn't exist, at file: vcs/perfrun1/plugins/system/src/trace_writer.cpp:805
+73 [131337008703168] WARN perfrun.sdk <> - Failed to find xl binary on any of the system paths: /bin, /sbin, /usr/bin, /usr/sbin., at file: vcs/perfrun1/sdk/src/utils.cpp:204
+73 [131337008703168] WARN perfrun.system <> - Could not start ContainerMapping collector, at file: vcs/perfrun1/plugins/system/src/controller.cpp:450
+132 [131337008703168] INFO perfrun.vdso <> - Helper runtool '/opt/intel/oneapi/vtune/2026.7/bin64/amplxe-runss -dump-vdso -r /home/melissa/Documents/ArquiII/avasquez_a2_2026_s2/DL/resultados/gpu/A-20261202T162642490377Z/gpu-profiles/20261202T231354844219Z/gpu-auxiliar/vtune-3/vtune --tmp-dir /tmp/amplxe-tmp-melissa' returned 0
+206 [131337008703168] INFO perfrun.vdso <> - Helper runtool '/opt/intel/oneapi/vtune/2026.7/bin64/amplxe-runss -dump-vdso -r /home/melissa/Documents/ArquiII/avasquez_a2_2026_s2/DL/resultados/gpu/A-20261202T162642490377Z/gpu-profiles/20261202T231354844219Z/gpu-auxiliar/vtune-3/vtune --tmp-dir /tmp/amplxe-tmp-melissa' returned 0
+206 [131337008703168] INFO perfrun.itt <> - start itt controller for pid #1051164
+208 [131337008703168] INFO perfrun.sdk <> - Allocating TMU :/home/melissa/Documents/ArquiII/avasquez_a2_2026_s2/DL/resultados/gpu/A-20261202T162642490377Z/gpu-profiles/20261202T231354844219Z/gpu-auxiliar/vtune-3/vtune/data.0/gen_metrics0.0.2.0.0.oa.0.cfg
+209 [131337008703168] INFO perfrun.sdk <> - De-allocating TMU: /home/melissa/Documents/ArquiII/avasquez_a2_2026_s2/DL/resultados/gpu/A-20261202T162642490377Z/gpu-profiles/20261202T231354844219Z/gpu-auxiliar/vtune-3/vtune/data.0/gen_metrics0.0.2.0.0.oa.0.cfg
+209 [131337008703168] INFO perfrun.tpss <> - start tpss controller for pid #1051164
+209 [131336870291136] INFO perfrun.sdk <> - Allocating TMU :/home/melissa/Documents/ArquiII/avasquez_a2_2026_s2/DL/resultados/gpu/A-20261202T162642490377Z/gpu-profiles/20261202T231354844219Z/gpu-auxiliar/vtune-3/vtune/data.0/gen_metrics0.0.2.0.0.oa.0.vtss
+209 [131336870291136] INFO perfrun.gpu <> - Open stream for subdevice 0
+209 [131336870291136] INFO perfrun.gpu <> - IO stream opening, timer period: 1000000 ns, requested buffer size: 4194304
+213 [131336870291136] INFO perfrun.gpu <> - IO stream opened, timer period: 851968 ns, granted buffer size: 4194304
+260 [131337050834816] INFO perfrun.launcher <> - Launcher: all plugins were started
+260 [131337050834816] INFO perfrun.launcher <> - DirectoryMonitor object was created
+260 [131337050834816] INFO perfrun.launcher <> - DirectoryMonitor: a callback was added
+260 [131337050834816] INFO perfrun.launcher <> - DirectoryMonitor was started with pingTime = 1000
+260 [131337050834816] INFO perfrun.launcher <> - DeadlineTimer is going to be constructed
+260 [131337050834816] INFO perfrun.launcher <> - DeadlineTimer: a callback was added
+262 [131337050834816] INFO perfrun.launcher <> - Launcher: resume the profiled application and  wait its termination or stop command
+3741 [131337050834816] INFO perfrun.launcher <> - Launcher: the profiled application was terminated  with exit code = 0
+3745 [131337008703168] INFO perfrun.itt <> - detach itt controller
+3745 [131337008703168] INFO perfrun.itt <> - detach itt controller done
+3745 [131337008703168] INFO perfrun.gpu <> - Waiting for data collection thread to finish
+4229 [131336870291136] INFO perfrun.sdk <> - De-allocating TMU: /home/melissa/Documents/ArquiII/avasquez_a2_2026_s2/DL/resultados/gpu/A-20261202T162642490377Z/gpu-profiles/20261202T231354844219Z/gpu-auxiliar/vtune-3/vtune/data.0/gen_metrics0.0.2.0.0.oa.0.vtss
+4229 [131337008703168] INFO perfrun.gpu <> - Data collection thread finished, shutting down the session
+4229 [131337008703168] INFO perfrun.tpss <> - stop tpss controller
+4230 [131337008703168] INFO perfrun.tpss.gpu_query_metrics <> - GPU query metric sets deactivated
+4231 [131337008703168] INFO perfrun.sdk <> - De-allocating TMU: /home/melissa/Documents/ArquiII/avasquez_a2_2026_s2/DL/resultados/gpu/A-20261202T162642490377Z/gpu-profiles/20261202T231354844219Z/gpu-auxiliar/vtune-3/vtune/data.0/systemcollector-1051159-meliubuntu.sc
+4231 [131337008703168] INFO perfrun.system <> - closed the system trace file: /home/melissa/Documents/ArquiII/avasquez_a2_2026_s2/DL/resultados/gpu/A-20261202T162642490377Z/gpu-profiles/20261202T231354844219Z/gpu-auxiliar/vtune-3/vtune/data.0/systemcollector-1051159-meliubuntu.sc
+4231 [131337050834816] INFO perfrun.launcher <> - Launcher: all plugins were stopped.
+4231 [131337050834816] INFO perfrun.launcher <> - DeadlineTimer is going to be destroyed
+4231 [131337050834816] INFO perfrun.launcher <> - DeadlineTimer was destroyed
+4231 [131337050834816] INFO perfrun.launcher <> - DirectoryMonitor object was destroyed
+4231 [131337050834816] WARN perfrun.launcher <> - Stop command is ignored because it is received when collection is already stopped, at file: vcs/perfrun1/launcher/src/command_handler.cpp:226
+4231 [131337050834816] INFO perfrun.launcher <> - Application exit code: 0
+4231 [131337050834816] INFO perfrun.launcher <> - Exit code: 0

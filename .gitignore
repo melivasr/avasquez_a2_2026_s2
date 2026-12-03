@@ -426,3 +426,63 @@ FodyWeavers.xsd
 
 # Official VS Code C# Dev Kit Extension exclusion
 #*.lscache
+
+# ============== RTL ===================
+
+sim/
+*.vvp
+*.vcd
+data/
+*.bin
+src/main
+src/emulador
+src/exportar_pesos
+*.o
+/DL/rtl/acelerador/programs/*.hex
+# FPGA, simulación y resultados generados
+*.fst
+*.lxt*
+*.wlf*
+*.vst
+*.vstf
+*.ucdb
+transcript*
+vsim_stacktrace*
+work/
+questa_work/
+questa_lib/
+modelsim_lib/
+db/
+incremental_db/
+output_files/
+greybox_tmp/
+*.rpt
+*.summary
+*.smsg
+*.qws
+*.done
+*.sof
+*.pof
+*.jic
+*.jou
+*.bak
+*.swp
+*.pyo
+*.exe
+/DL/rtl/acelerador/simulation/
+/DL/resultados-generados/
+/DL/resultados/.benchmark.lock
+/DL/resultados/*/*/
+/DL/src/main
+/DL/rtl/board/simulation/
+/DL/rtl/board/metricas*.csv
+
+# Imágenes y ajustes locales del proyecto oficial de placa
+/DL/rtl/board/programs/
+/DL/rtl/board/m2_hist_*.hex
+/DL/rtl/board/w_*.hex
+/DL/rtl/board/b_*.hex
+/DL/rtl/board/lf_*.hex
+/DL/rtl/board/*.cdf
+/DL/rtl/board/*.qdf
+/DL/rtl/board/*.qsf.user

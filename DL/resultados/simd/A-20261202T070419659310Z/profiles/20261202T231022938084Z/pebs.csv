@@ -1,0 +1,7 @@
+modelo,origen_PEBS,muestras,mediana_ciclos,p90_ciclos,minimo_ciclos,maximo_ciclos,procedencia,imagenes,epocas,cpu,evento
+simd,RAM hit,1,601,601,601,601,/home/melissa/Documents/ArquiII/avasquez_a2_2026_s2/DL/resultados-generados/validacion-rubrica-sGwX254j/latencia,1000,2,0,perf mem record -U -t load --ldlat 30
+simd,Todas las cargas muestreadas del ejecutable,228,28.0,69,4,601,/home/melissa/Documents/ArquiII/avasquez_a2_2026_s2/DL/resultados-generados/validacion-rubrica-sGwX254j/latencia,1000,2,0,perf mem record -U -t load --ldlat 30
+simd,LFB/MAB hit,108,41.0,74,12,99,/home/melissa/Documents/ArquiII/avasquez_a2_2026_s2/DL/resultados-generados/validacion-rubrica-sGwX254j/latencia,1000,2,0,perf mem record -U -t load --ldlat 30
+simd,L3 hit,16,64.5,90,53,91,/home/melissa/Documents/ArquiII/avasquez_a2_2026_s2/DL/resultados-generados/validacion-rubrica-sGwX254j/latencia,1000,2,0,perf mem record -U -t load --ldlat 30
+simd,L2 hit,47,27,32,17,34,/home/melissa/Documents/ArquiII/avasquez_a2_2026_s2/DL/resultados-generados/validacion-rubrica-sGwX254j/latencia,1000,2,0,perf mem record -U -t load --ldlat 30
+simd,L1 hit,56,4.0,28,4,36,/home/melissa/Documents/ArquiII/avasquez_a2_2026_s2/DL/resultados-generados/validacion-rubrica-sGwX254j/latencia,1000,2,0,perf mem record -U -t load --ldlat 30

@@ -1,0 +1,7 @@
+# started on Wed Dec  2 12:15:18 2026
+
+62783.40;MiB;uncore_imc_free_running_0/data_read/;112866181669;100.00;;
+12775.28;MiB;uncore_imc_free_running_0/data_write/;112866178188;100.00;;
+76210.85;MiB;uncore_imc_free_running_1/data_read/;112866174637;100.00;;
+12826.55;MiB;uncore_imc_free_running_1/data_write/;112866172559;100.00;;
+112866978304;;duration_time;8;100.00;;

@@ -1,0 +1,13 @@
+GPU: Intel(R) Arc(TM) Graphics | precision: double (fp64)
+Work-group: P=128 hilos (max 1024), G=100 imagenes por kernel | capas 784-128-64-10
+PROF resolucion timer: 52 ns | lanzamientos: 3000 | anomalias: 0
+PROF calidad: duraciones_invalidas=0 huecos_invalidos=0
+PROF suma kernels: 9.30559e+07 us | suma huecos: 3.65908e+06 us | total reloj pared: 9.67182e+07 us
+PROF lanzamiento host: 8595.63 us
+PROF us/imagen (kernel) min/mediana/max: 306.445 / 310.116 / 315.189
+
+Checksum parametros: 9d2307e460359149
+
+=== GPU OpenCL (Intel(R) Arc(TM) Graphics) ===
+
+Tiempo total: 96718207 us

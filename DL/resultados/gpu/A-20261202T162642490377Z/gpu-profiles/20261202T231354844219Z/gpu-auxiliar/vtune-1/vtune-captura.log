@@ -1,0 +1,160 @@
+vtune: Collection started. To stop the collection, either press CTRL-C or enter from another console window: vtune -r /home/melissa/Documents/ArquiII/avasquez_a2_2026_s2/DL/resultados/gpu/A-20261202T162642490377Z/gpu-profiles/20261202T231354844219Z/gpu-auxiliar/vtune-1/vtune -command stop.
+GPU: Intel(R) Arc(TM) Graphics | precision: double (fp64)
+Work-group: P=128 hilos (max 1024), G=100 imagenes por kernel | capas 784-128-64-10
+
+Checksum parametros: c6738ff61b461c39
+
+=== GPU OpenCL (Intel(R) Arc(TM) Graphics) ===
+
+Tiempo total: 966065 us
+vtune: Collection stopped.
+vtune: Using result path `/home/melissa/Documents/ArquiII/avasquez_a2_2026_s2/DL/resultados/gpu/A-20261202T162642490377Z/gpu-profiles/20261202T231354844219Z/gpu-auxiliar/vtune-1/vtune'
+
+vtune: Executing actions  0 %                                                  
+vtune: Executing actions  0 % Finalizing results                               
+vtune: Executing actions  0 % Finalizing the result                            
+vtune: Executing actions  0 % Clearing the database                            
+vtune: Executing actions  7 % Clearing the database                            
+vtune: Executing actions  7 % Loading raw data to the database                 
+vtune: Executing actions  7 % Loading 'systemcollector-1050734-meliubuntu.sc' f
+vtune: Executing actions 12 % Loading 'systemcollector-1050734-meliubuntu.sc' f
+vtune: Executing actions 12 % Loading 'gen_metrics0.0.2.0.0.oa.0.vtss' file    
+vtune: Executing actions 12 % Loading '1050734-1050739.0.trace' file           
+vtune: Executing actions 12 % Loading 'userapicollector-1050739-01338fab.trace'
+vtune: Executing actions 12 % Updating precomputed scalar metrics              
+vtune: Executing actions 14 % Updating precomputed scalar metrics              
+vtune: Executing actions 14 % Processing profile metrics and debug information 
+vtune: Executing actions 19 % Processing profile metrics and debug information 
+vtune: Executing actions 19 % Setting data model parameters                    
+vtune: Executing actions 19 % Resolving module symbols                         
+vtune: Executing actions 19 % Resolving information for dangling locations     
+vtune: Executing actions 19 % Resolving information for `gpu-1fdeebffb7e932cf3b
+vtune: Executing actions 19 % Resolving information for `2ad8bee7e674e1bb.zebin
+vtune: Warning: Cannot locate debugging information for file `/home/melissa/Documents/ArquiII/avasquez_a2_2026_s2/DL/resultados-generados/binarios-originales/gpu-1fdeebffb7e932cf3b807a18866b73cfa4db1c7efa368c42499fbae237de7e13'.
+
+vtune: Executing actions 20 % Resolving information for `2ad8bee7e674e1bb.zebin
+vtune: Executing actions 21 % Resolving information for `2ad8bee7e674e1bb.zebin
+vtune: Executing actions 21 % Resolving information for `libigdrcl.so'         
+vtune: Warning: Cannot locate debugging information for file `/usr/lib/x86_64-linux-gnu/intel-opencl/libigdrcl.so'.
+
+vtune: Executing actions 22 % Resolving information for `libigdrcl.so'         
+vtune: Executing actions 22 % Resolving bottom user stack information          
+vtune: Executing actions 23 % Resolving bottom user stack information          
+vtune: Executing actions 23 % Resolving thread name information                
+vtune: Executing actions 24 % Resolving thread name information                
+vtune: Executing actions 24 % Resolving call target names for dynamic code     
+vtune: Executing actions 25 % Resolving call target names for dynamic code     
+vtune: Executing actions 25 % Resolving interrupt name information             
+vtune: Executing actions 26 % Resolving interrupt name information             
+vtune: Executing actions 26 % Processing profile metrics and debug information 
+vtune: Executing actions 28 % Processing profile metrics and debug information 
+vtune: Executing actions 29 % Processing profile metrics and debug information 
+vtune: Executing actions 30 % Processing profile metrics and debug information 
+vtune: Executing actions 31 % Processing profile metrics and debug information 
+vtune: Executing actions 32 % Processing profile metrics and debug information 
+vtune: Executing actions 33 % Processing profile metrics and debug information 
+vtune: Executing actions 34 % Processing profile metrics and debug information 
+vtune: Executing actions 35 % Processing profile metrics and debug information 
+vtune: Executing actions 36 % Processing profile metrics and debug information 
+vtune: Executing actions 37 % Processing profile metrics and debug information 
+vtune: Executing actions 37 % Preparing output tree                            
+vtune: Executing actions 37 % Parsing columns in input tree                    
+vtune: Executing actions 37 % Creating top-level columns                       
+vtune: Executing actions 38 % Creating top-level columns                       
+vtune: Executing actions 38 % Creating top-level rows                          
+vtune: Executing actions 39 % Creating top-level rows                          
+vtune: Executing actions 39 % Preparing output tree                            
+vtune: Executing actions 39 % Parsing columns in input tree                    
+vtune: Executing actions 39 % Creating top-level columns                       
+vtune: Executing actions 39 % Creating top-level rows                          
+vtune: Executing actions 40 % Creating top-level rows                          
+vtune: Executing actions 40 % Preparing output tree                            
+vtune: Executing actions 40 % Parsing columns in input tree                    
+vtune: Executing actions 40 % Creating top-level columns                       
+vtune: Executing actions 41 % Creating top-level columns                       
+vtune: Executing actions 41 % Creating top-level rows                          
+vtune: Executing actions 42 % Creating top-level rows                          
+vtune: Executing actions 42 % Preparing output tree                            
+vtune: Executing actions 42 % Parsing columns in input tree                    
+vtune: Executing actions 42 % Creating top-level columns                       
+vtune: Executing actions 43 % Creating top-level columns                       
+vtune: Executing actions 43 % Creating top-level rows                          
+vtune: Executing actions 44 % Creating top-level rows                          
+vtune: Executing actions 45 % Creating top-level rows                          
+vtune: Executing actions 46 % Creating top-level rows                          
+vtune: Executing actions 46 % Preparing output tree                            
+vtune: Executing actions 46 % Parsing columns in input tree                    
+vtune: Executing actions 46 % Creating top-level columns                       
+vtune: Executing actions 46 % Creating top-level rows                          
+vtune: Executing actions 47 % Creating top-level rows                          
+vtune: Executing actions 47 % Setting data model parameters                    
+vtune: Executing actions 48 % Setting data model parameters                    
+vtune: Executing actions 48 % Precomputing frequently used data                
+vtune: Executing actions 48 % Precomputing frequently used data                
+vtune: Executing actions 49 % Precomputing frequently used data                
+vtune: Executing actions 49 % Updating precomputed scalar metrics              
+vtune: Executing actions 49 % Discarding redundant overtime data               
+vtune: Executing actions 49 % Saving the result                                
+vtune: Executing actions 50 % Saving the result                                
+vtune: Executing actions 50 % Generating a report                              
+vtune: Executing actions 50 % Setting data model parameters                    
+vtune: Executing actions 75 % Setting data model parameters                    
+vtune: Executing actions 75 % Generating a report                              Elapsed Time: 3.651s
+    GPU Time: 0.980s
+XVE Array Stalled/Idle: 98.6% of Elapsed time with GPU busy
+ | The percentage of time when the XVEs were stalled or idle is high, which has
+ | a negative impact on compute-bound applications.
+ |
+    Occupancy: 0.8% of peak value
+     | Several factors including shared local memory, use of memory barriers,
+     | and inefficient work scheduling can cause a low value of the occupancy
+     | metric.
+     |
+
+        Hottest GPU Computing Tasks with Low Occupancy
+        Computing Task  Total Time  SIMD Width  Peak XVE Threads Occupancy(%)  Occupancy(%)  SIMD Utilization(%)
+        --------------  ----------  ----------  -----------------------------  ------------  -------------------
+        train               0.962s          32                           0.8%          0.8%               100.0%
+    Sampler Busy: 0.0% of peak value
+
+        Hottest GPU Computing Tasks with High Sampler Usage
+        Computing Task  Total Time
+        --------------  ----------
+Collection and Platform Info
+    Application Command Line: /home/melissa/Documents/ArquiII/avasquez_a2_2026_s2/DL/resultados-generados/binarios-originales/gpu-1fdeebffb7e932cf3b807a18866b73cfa4db1c7efa368c42499fbae237de7e13 "3" 
+    Operating System: 6.17.0-41-generic DISTRIB_ID=Ubuntu DISTRIB_RELEASE=25.10 DISTRIB_CODENAME=questing DISTRIB_DESCRIPTION="Ubuntu 25.10"
+    Computer Name: meliubuntu
+    Result Size: 19.7 MB 
+    Collection start time: 23:46:22 02/12/2026 UTC
+    Collection stop time: 23:46:26 02/12/2026 UTC
+    Collector Type: Event-based sampling driver,User-mode sampling and tracing
+    CPU
+        Name: Intel(R) microarchitecture code named Lunarlake-M
+        Frequency: 3.302 GHz
+        Logical CPU Count: 8
+    GPU
+        Name: Lunar Lake [Intel Arc Graphics 130V / 140V]
+        Vendor: Intel Corporation
+        XVE Count: 64
+        Max XVE Thread Count: 8
+        Max Core Frequency: 1.950 GHz
+        GPU OpenCL Info
+            Version: OpenCL 3.0 NEO 
+            Max Compute Units: 64
+            Max Work Group Size: 1,024
+            Local Memory: 131.1 KB 
+            SVM Capabilities
+
+Recommendations:
+    GPU Time, % of Elapsed time: 26.8%
+     | GPU utilization is low. Switch to the for in-depth analysis of host
+     | activity. Poor GPU utilization can prevent the application from
+     | offloading effectively.
+
+If you want to skip descriptions of detected performance issues in the report,
+enter: vtune -report summary -report-knob show-issues=false -r <my_result_dir>.
+Alternatively, you may view the report in the csv format: vtune -report
+<report_name> -format=csv.
+
+vtune: Executing actions 100 % Generating a report                             
+vtune: Executing actions 100 % done                                            

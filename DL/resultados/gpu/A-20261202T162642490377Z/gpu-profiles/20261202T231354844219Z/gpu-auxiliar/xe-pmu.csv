@@ -1,0 +1,7 @@
+# started on Wed Dec  2 17:46:20 2026
+
+1835266;;xe_0000_00_02.0/engine-active-ticks,engine_class=4,engine_instance=0/;444264777;100.00;;
+8529733;;xe_0000_00_02.0/engine-total-ticks,engine_class=4,engine_instance=0/;444263982;100.00;;
+3350;MHz;xe_0000_00_02.0/gt-actual-frequency/;444263732;100.00;;
+2650;MHz;xe_0000_00_02.0/gt-requested-frequency/;444263820;100.00;;
+1;ms;xe_0000_00_02.0/gt-c6-residency/;444259243;100.00;;

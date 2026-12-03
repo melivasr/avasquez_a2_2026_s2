@@ -1,0 +1,8 @@
+GPU: Intel(R) Arc(TM) Graphics | precision: double (fp64)
+Work-group: P=128 hilos (max 1024), G=100 imagenes por kernel | capas 784-128-64-10
+
+Checksum parametros: f718c65ced0b1d8b
+
+=== GPU OpenCL (Intel(R) Arc(TM) Graphics) ===
+
+Tiempo total: 92222 us
