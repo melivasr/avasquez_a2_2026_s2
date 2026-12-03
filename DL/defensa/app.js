@@ -237,7 +237,7 @@
     const figures=grid(comparison);
     for (const [title, , yLabel, key, ci, factor, reference] of metricDefs) chart(figures,{
       title,xLabel:"Implementación",yLabel,reference,bars:keys.map(m=>({label:models[m][0],color:models[m][1],...observation(summary(m),key,ci,factor)}))});
-    if (!figures.children.length) empty(comparison,"Todavía no hay una campaña completa de 10 000 imágenes y 30 épocas.");
+    if (!figures.children.length) empty(comparison,"Todavía no hay mediciones completas para 10 000 imágenes y 30 épocas.");
     table(comparison,["Implementación","Tiempo medio (s)","Mediana (s)","IC95 de la media (s)","Speedup (×)","Eficiencia (%)","Throughput (img/s)"],
       keys.map(m=>{
         const r=summary(m), lo=scaled(r,"tiempo_total_ic95_inferior",.001), hi=scaled(r,"tiempo_total_ic95_superior",.001);
@@ -306,7 +306,7 @@
     chartByModel(learningGrid,"Error cuadrático medio final según la cantidad de imágenes","Cantidad de imágenes","MSE (adimensional)",m=>
       scalingRows(m).map(r=>({x:+r.imagenes_por_epoca,y:numeric(r.mse_media)})).sort((a,b)=>a.x-b.x));
     const missing=points.filter(e=>!epochs.includes(e));
-    if (missing.length) learning.append(el("p","method",`La campaña principal no registró estas épocas: ${missing.join(", ")}.`));
+    if (missing.length) learning.append(el("p","method",`Faltan mediciones para estas épocas: ${missing.join(", ")}.`));
     const diff=section(view,"diferencia","Diferencia numérica",
       "Cada curva indica cuánto se aparta una implementación de Secuencial en la misma época. La diferencia de exactitud se expresa en puntos porcentuales.");
     const differences=grid(diff);
@@ -345,7 +345,7 @@
   }
 
   const cpuMetrics = [
-    ["ciclos_cpu","Ciclos de CPU","ciclos"],["instrucciones","Instrucciones retiradas","instrucciones"],
+    ["ciclos_cpu","Ciclos de CPU","ciclos"],["instrucciones","Instrucciones completadas","instrucciones"],
     ["ipc","IPC","instrucciones/ciclo"],["fallos_cache","Fallos de caché","fallos"],
     ["tasa_fallos_cache_pct","Tasa de fallos de caché","%"],["gflops","Rendimiento aritmético","GFLOP/s"],
     ["ancho_banda_GB_s","Ancho de banda de memoria","GB/s"],["intensidad_flop_byte","Intensidad aritmética","FLOP/byte"],
@@ -412,7 +412,8 @@
     details("Diferencia numérica respecto a Secuencial",
       ["Implementación","Época","|Δ MSE|","|Δ accuracy| (pp)"],differences);
     const profile=section(view,"cpu","Perfilado CPU","perf mide las instrucciones, los ciclos y los eventos de caché durante todo el proceso, incluida la preparación. El IPC es el promedio de instrucciones completadas por ciclo. El programa mide por separado cuánto tarda el entrenamiento.");
-    table(profile,["Métrica","Valor medio","Unidad"],cpuMetrics.map(([k,label,unit])=>[label,fmt(cpuProfile("sequential",k)),unit]));
+    const sequentialMetrics=cpuMetrics.filter(([key])=>key!=="gflops" && key!=="intensidad_flop_byte");
+    table(profile,["Métrica","Valor medio","Unidad"],sequentialMetrics.map(([k,label,unit])=>[label,fmt(cpuProfile("sequential",k)),unit]));
     if (!c?.roofline?.length)
       profile.append(el("p","method","Secuencial aparecerá en el Roofline de CPU cuando estén disponibles las operaciones FP64, los bytes medidos por el IMC (controlador de memoria integrado) y los techos compatibles para 10 000 imágenes y 30 épocas."));
     if (c?.profiling?.length && cpuProfile("sequential","gflops")===null) {
@@ -422,7 +423,7 @@
       profile.append(el("p","method","Faltan bytes de DRAM válidos para calcular el ancho de banda y la intensidad aritmética."));
     }
     counterSource(profile,c);
-    if (!c?.profiling?.length) empty(profile,"Todavía no hay un perfil de CPU registrado para esta campaña.");
+    if (!c?.profiling?.length) empty(profile,"Todavía no hay un perfil de CPU registrado para estas mediciones.");
     const stability=section(view,"estabilidad","Estabilidad de las mediciones",
       "La línea muestra los tiempos en el orden en que se hicieron las corridas. La media resume cuánto tardaron en promedio y el intervalo de confianza indica la precisión de esa media.");
     const r=summary("sequential");
@@ -517,7 +518,7 @@
     for (const [k,title,unit] of [
       ["fraccion_vectorizada_pct","Fracción vectorizada","Vectorización (%)"],
       ["ciclos_cpu","Ciclos de ejecución","Ciclos de CPU"],
-      ["instrucciones","Instrucciones retiradas","Instrucciones"],
+      ["instrucciones","Instrucciones completadas","Instrucciones"],
       ["tasa_fallos_cache_pct","Tasa de fallos de caché","Fallos (%)"],
       ["gflops","Rendimiento aritmético","GFLOP/s"],
     ]) chart(charts,{title,xLabel:"Implementación",yLabel:unit,
@@ -528,7 +529,7 @@
     counterSource(profile,main.simd);
     profile.append(el("p","method","perf stat registra los ciclos, las instrucciones, las operaciones FP64 y los eventos de caché. Los contadores IMC (del controlador de memoria integrado) miden el tráfico físico de DRAM del sistema."));
     const plots=grid(profile);
-    for (const [key,title,unit] of [["instrucciones","Instrucciones retiradas según la cantidad de imágenes","Instrucciones"],
+    for (const [key,title,unit] of [["instrucciones","Instrucciones completadas según la cantidad de imágenes","Instrucciones"],
       ["gflops","Rendimiento aritmético según la cantidad de imágenes","GFLOP/s"],
       ["tasa_fallos_cache_pct","Tasa de fallos de caché según la cantidad de imágenes","Fallos (%)"]])
       chart(plots,{title,xLabel:"Cantidad de imágenes",yLabel:unit,
@@ -552,7 +553,7 @@
         label,y:mean(rows.filter(r=>r.kernel===label),k) ?? mean(counters.filter(r=>r.kernel===label),k),color:models.gpu[1]
       }))});
     }
-    if (!rows.length) empty(kernel,"Todavía no hay tiempos de ejecución OpenCL para esta campaña.");
+    if (!rows.length) empty(kernel,"Todavía no hay tiempos de ejecución OpenCL para estas mediciones.");
     const memoryColumns=[["ancho_banda_GB_s","GB/s"],["intensidad_flop_byte","FLOP/byte"]]
       .filter(([key])=>[...rows,...counters].some(r=>r.kernel && numeric(r[key])!==null));
     table(kernel,["Kernel","Invocaciones por corrida","Tiempo medio por invocación (µs)",...memoryColumns.map(([,label])=>label),"GFLOP/s"],names.map(name=>{
@@ -635,7 +636,9 @@
       ["ancho_banda_sdram_MB_s","Ancho de banda efectivo de SDRAM según la carga","MB/s"]]) profileTrend(plots,"fpga",title,key,unit);
     if (!plots.children.length) empty(trend);
     const physical=section(view,"recursos","Recursos físicos",
-      "El informe de Quartus muestra cuántos recursos utiliza el diseño. La frecuencia de operación es la que se usó en la campaña. Fmax es la frecuencia máxima que estimó Quartus para ese diseño.");
+      "La frecuencia de operación es la velocidad del reloj durante las pruebas. Fmax es la frecuencia máxima estimada por el análisis de temporización de Quartus.");
+    physical.append(el("p","method",
+      "Los ALM son módulos de lógica programable. Los registros guardan bits entre ciclos. Los M10K son bloques dedicados de memoria interna. Los DSP son bloques especializados en operaciones aritméticas, como multiplicar y acumular."));
     metrics(physical,[["Frecuencia de operación",indicator(scaled(resource,"frecuencia_hz",1e-6),"MHz")],
       ["Fmax de Quartus",indicator(numeric(resource?.fmax_core_mhz),"MHz")]]);
     for (const [name,key] of [["ALM","alm"],["Registros","registros"],["M10K","m10k"],["DSP","dsp"]]) {
@@ -650,15 +653,30 @@
       physical.append(entry);
     }
     const jtag=section(view,"jtag","Comunicación Virtual JTAG",
-      "La computadora usa quartus_stp y un script Tcl para leer por Virtual JTAG los contadores de la placa y el historial de MSE y accuracy por época. El script cronometra la carga y verificación de MNIST, la configuración y la recuperación de resultados por separado del entrenamiento.");
-    table(jtag,["Operación","Frecuencia","Tiempo (s)"],[
+      "La computadora usa quartus_stp y un script Tcl para comunicarse con la placa. El total suma los tiempos registrados de carga, comprobación, configuración y recuperación. El tiempo de entrenamiento se mide por separado.");
+    const jtagRows=recorded?.jtag || [];
+    const jtagOperations=[
       ["Carga inicial de MNIST","Una vez por carga","mnist_carga"],
+      ["Comprobación de datos MNIST","Media por comprobación","mnist_verificación"],
       ["Restauración y configuración","Media por repetición","restauracion_y_configuracion"],
-      ["Recuperación de resultados","Media por repetición","recuperacion_historial"],
-    ].map(([name,count,key])=>{
-      const ms=mean((recorded?.jtag||[]).filter(r=>r.etapa===key),"tiempo_ms");
-      return [name,count,fmt(ms===null?null:ms/1000)];
-    }));
+      ["Recuperación de parámetros","Media por recuperación","recuperacion_parametros"],
+    ];
+    let totalJtagMs=jtagRows.filter(row=>row.etapa==="recuperacion_historial")
+      .reduce((total,row)=>total+Math.max(0,numeric(row.tiempo_ms) ?? 0),0);
+    const jtagTableRows=jtagOperations.flatMap(([name,count,key])=>{
+      const times=jtagRows.filter(row=>row.etapa===key).map(row=>numeric(row.tiempo_ms))
+        .filter(ms=>ms!==null && ms>=0);
+      if (!times.length) return [];
+      const sum=times.reduce((total,ms)=>total+ms,0);
+      totalJtagMs+=sum;
+      return [[name,count,fmt(sum/times.length/1000)]];
+    });
+    if (jtagTableRows.length) {
+      jtagTableRows.push(["Tiempo total de comunicación","Acumulado de las mediciones",fmt(totalJtagMs/1000)]);
+      table(jtag,["Operación","Frecuencia","Tiempo (s)"],jtagTableRows);
+    } else {
+      empty(jtag,"Todavía no hay tiempos de comunicación registrados.");
+    }
   }
 
   function learningHero(title) {
