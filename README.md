@@ -1,13 +1,15 @@
-# Framework experimental de paralelismo a nivel de datos
+# Entrenamiento de MNIST en CPU, GPU y FPGA
 
-Proyecto de **Arquitectura de Computadores II** que compara cuatro implementaciones del entrenamiento SGD de una red **784–128–64–10** para clasificar dígitos de **MNIST**.
+Proyecto de **Arquitectura de Computadores II** sobre paralelismo a nivel de datos. Las cuatro implementaciones entrenan por SGD una red **784–128–64–10** para clasificar dígitos de **MNIST**. Secuencial sirve de referencia para comparar los tiempos y los resultados numéricos de SIMD, GPU y FPGA.
+
+[Presentación de resultados](DL/defensa/index.html) · [Comandos de medición](#benchmarks-y-escalabilidad) · [Documentación del proyecto](#documentación-del-proyecto)
 
 | Implementación | Plataforma |
 | --- | --- |
 | Secuencial | CPU, referencia FP64 para medir speedup y diferencias numéricas. |
-| SIMD | CPU, entrenamiento FP64 con intrinsics AVX2 de cuatro carriles. |
+| [SIMD](DL/simd/SIMD.md) | CPU, entrenamiento FP64 con intrinsics AVX2 de cuatro carriles. |
 | GPU | Intel Arc, entrenamiento FP64 con OpenCL. |
-| FPGA | DE1-SoC con Altera Cyclone V 5CSEMA5F31C6N, acelerador en punto fijo Q20 y control mediante Craft21. |
+| [FPGA](DL/rtl/arquitectura_acelerador.md) | DE1-SoC con Altera Cyclone V 5CSEMA5F31C6N, acelerador en punto fijo Q20 y control mediante Craft21. |
 
 ## Estructura
 
@@ -22,7 +24,7 @@ Proyecto de **Arquitectura de Computadores II** que compara cuatro implementacio
     ├── scripts/
     │   ├── experimentos.py  # Entrada de los comandos del Makefile principal
     │   ├── dlp_experimentos/ # Medición, perfilado y reporte
-    │   ├── fpga/            # Preparación de Quartus, simulación y ajustes 
+    │   ├── fpga/            # Preparación de Quartus, simulación y ajustes
     │   └── roofline/        # Medición de techos de CPU
     ├── data/mnist/          # Dataset MNIST en formato IDX
     ├── resultados/         # Resultados, metadatos y perfiles por implementación
@@ -36,7 +38,7 @@ Ejecuta los comandos desde la raíz. Se requiere Linux, GNU Make, Python 3, un c
 
 ## Benchmarks y escalabilidad
 
-Las metricas principales usan 10 000 imágenes por época, 30 épocas y 20 repeticiones por defecto. Producen tiempos, throughput, speedup respecto a Secuencial, eficiencia paralela y resultados de aprendizaje.
+Las mediciones principales usan 10 000 imágenes por época, 30 épocas y 20 repeticiones por defecto. Producen tiempos, throughput, speedup respecto a Secuencial, eficiencia paralela y resultados de aprendizaje.
 
 ```bash
 make benchmark-sequential
@@ -64,7 +66,7 @@ make -C DL/rtl fpga-info
 
 ## Perfilado y Roofline
 
-El perfilado reutiliza los ejecutables originales de las metricas y comprueba su SHA-256 junto con la precarga y el dataset. Guarda las copias locales en `DL/resultados-generados/binarios-originales/` o indica una copia verificada con `PROFILE_BIN=/ruta/al/binario`. El acceso a IMC se autentica con `sudo -v` en la terminal.
+El perfilado reutiliza los ejecutables originales de los benchmarks y comprueba su SHA-256 junto con la precarga y el dataset. Guarda las copias locales en `DL/resultados-generados/binarios-originales/` o indica una copia verificada con `PROFILE_BIN=/ruta/al/binario`. El acceso a IMC se autentica con `sudo -v` en la terminal.
 
 Prueba corta de **100 imágenes × 2 épocas**, con una repetición por implementación:
 
@@ -72,11 +74,11 @@ Prueba corta de **100 imágenes × 2 épocas**, con una repetición por implemen
 sudo -v && make PROFILE_SMOKE=1 profile-sequential profile-simd profile-gpu
 ```
 
-Campañas finales de perfilado, con 20 repeticiones válidas por implementación:
+Perfilado completo, con 20 repeticiones válidas por implementación:
 
 ```bash
-sudo -v && make profile-simd IMAGES=10000 EPOCHS=30 REPETITIONS=20 
-sudo -v && make profile-gpu IMAGES=10000 EPOCHS=30 REPETITIONS=20 
+sudo -v && make profile-simd IMAGES=10000 EPOCHS=30 REPETITIONS=20
+sudo -v && make profile-gpu IMAGES=10000 EPOCHS=30 REPETITIONS=20
 sudo -v && make profile-sequential IMAGES=10000 EPOCHS=30 REPETITIONS=20
 ```
 
@@ -99,6 +101,16 @@ make validate-fpga
 
 Estos comandos comparan los resultados numéricos con Secuencial. La validación FPGA también verifica los parámetros Q20 contra el emulador.
 
-Abre [DL/defensa/index.html](DL/defensa/index.html) en el navegador para consultar las tablas y gráficas. Cuando quieras actualizar la presentación con las campañas archivadas, ejecuta `make report`. La página dibuja el Roofline con los resultados de perfilado incluidos en el reporte.
+Abre [la presentación de resultados](DL/defensa/index.html) en el navegador para consultar las tablas y gráficas. Ejecuta `make report` cuando quieras publicar en la página las mediciones guardadas.
 
-Para más detalles, consulta el [protocolo Virtual JTAG](DL/rtl/Jtag/JTAG.md) y la [carga de MNIST en SDRAM](DL/rtl/sdram/SDRAM.md).
+## Documentación del proyecto
+
+| Tema | Qué puedes consultar |
+| --- | --- |
+| [Enunciado](DL/docu/Proyectos_Arqui2_Proyecto_Grupal2_v3.pdf) | Objetivos y requisitos del proyecto. |
+| [Red y entrenamiento](DL/docu/DOCUMENTACION.md) | Fundamentos de la red neuronal y del algoritmo de entrenamiento. |
+| [SIMD en CPU](DL/simd/SIMD.md) | Distribución de los pesos, recorrido por columnas y diagramas de los kernels AVX2. |
+| [Arquitectura del acelerador](DL/rtl/arquitectura_acelerador.md) | Integración en la DE1-SoC, unidades de cómputo y flujo de entrenamiento en FPGA. |
+| Craft21 | [ISA del procesador](DL/rtl/cpu/isa.md), [pipeline y microarquitectura](DL/rtl/cpu/microarquitectura.md) e [ISA del acelerador](DL/rtl/cpu/isa_acelerador.md). |
+| Memoria y comunicación | [Controlador SDRAM y carga de MNIST](DL/rtl/sdram/SDRAM.md), [protocolo Virtual JTAG](DL/rtl/Jtag/JTAG.md) y [guía de Virtual JTAG](DL/rtl/Jtag/Gu%C3%ADa%20Virtual%20JTAG.pdf). |
+| [Perfilado](DL/docu/perfilado.md) | Contadores, ventanas de medición y cálculo del Roofline. |
