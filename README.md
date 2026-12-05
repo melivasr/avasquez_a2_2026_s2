@@ -1,4 +1,4 @@
-# Entrenamiento de MNIST en CPU, GPU y FPGA
+# Optimización del entrenamiento de redes neuronales mediante implementaciones en CPU, SIMD, GPU y un acelerador FPGA.
 
 Proyecto de Arquitectura de Computadores II sobre paralelismo a nivel de datos.
 Las cuatro implementaciones entrenan por SGD una red 784–128–64–10 para
